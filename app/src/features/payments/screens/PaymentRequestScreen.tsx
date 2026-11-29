@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { maskIban } from '@/shared/lib/iban';
@@ -15,6 +15,7 @@ import { createIdempotencyKey } from '@/shared/lib/idempotency';
 import { isUuid } from '@/shared/lib/ids';
 import { formatMoney } from '@/shared/lib/money';
 import { amountRequiresStepUp } from '@/shared/lib/step-up';
+import { pendingPayment } from '@/shared/navigation/pending-payment';
 import {
   Banner,
   Box,
@@ -78,6 +79,10 @@ export function PaymentRequestScreen() {
   const openedFromQr = params.source === 'qr';
   const session = useSession();
   const isMock = useIsMockMode();
+  useEffect(() => {
+    // P-21: the payment link that waited for the sign-in has been used.
+    pendingPayment.clear();
+  }, []);
   const now = useNow(COUNTDOWN_TICK_MS);
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'reviewing' });
   const [stepUpError, setStepUpError] = useState<string | null>(null);

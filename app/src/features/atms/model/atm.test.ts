@@ -1,4 +1,4 @@
-import { formatDistance, sortByDistance, type Atm } from './atm';
+import { formatDistance, sortByDistance, sortByName } from './atm';
 
 describe('formatDistance', () => {
   it.each([
@@ -16,14 +16,28 @@ describe('formatDistance', () => {
 
 describe('sortByDistance', () => {
   it('orders by distance without mutating the input', () => {
-    const atms: Atm[] = [
-      { id: 'b', name: 'B', address: '', distanceMeters: 900 },
-      { id: 'a', name: 'A', address: '', distanceMeters: 100 },
+    const atms = [
+      { id: 'b', distanceMeters: 900 },
+      { id: 'a', distanceMeters: 100 },
+      { id: 'c', distanceMeters: 450 },
     ];
 
     const sorted = sortByDistance(atms);
 
-    expect(sorted.map((atm) => atm.id)).toEqual(['a', 'b']);
-    expect(atms.map((atm) => atm.id)).toEqual(['b', 'a']);
+    expect(sorted.map((atm) => atm.id)).toEqual(['a', 'c', 'b']);
+    expect(atms.map((atm) => atm.id)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('sortByName', () => {
+  it('orders alphabetically with Polish letters', () => {
+    const sorted = sortByName([
+      { name: 'Żabka' },
+      { name: 'Łódzka' },
+      { name: 'Lidl' },
+      { name: 'Ząbkowicka' },
+    ]);
+
+    expect(sorted.map((atm) => atm.name)).toEqual(['Lidl', 'Łódzka', 'Ząbkowicka', 'Żabka']);
   });
 });

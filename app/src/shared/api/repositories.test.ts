@@ -14,12 +14,15 @@ describe('createRepositories', () => {
   });
 
   it('never falls back to demo data in live mode', async () => {
+    // ATMs talk to the API (P-22): with no API reachable the call fails instead of returning demo ATMs.
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('Network request failed'));
     const repositories = createRepositories({ mode: 'live', getAcr });
 
-    await expect(repositories.atms.listAtms()).rejects.toMatchObject({
-      name: 'NotImplementedYet',
-      backlogId: 'B-30',
-    });
+    await expect(repositories.atms.listAtms({ city: null })).rejects.toBeDefined();
+    expect(fetchSpy).toHaveBeenCalled();
+    fetchSpy.mockRestore();
     expect(repositories.accounts.listAccounts).toBeDefined();
     expect(repositories.transfers.getDraft).toBeDefined();
     expect(repositories.rates.getRatesTable).toBeDefined();

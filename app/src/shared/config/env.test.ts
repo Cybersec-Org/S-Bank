@@ -66,4 +66,27 @@ describe('parseEnv', () => {
   it('rejects values that are not URLs', () => {
     expect(() => parseEnv({ EXPO_PUBLIC_API_BASE_URL: 'not a url' }, false)).toThrow(/apiBaseUrl/);
   });
+
+  it('has no payment link domain unless one is set (P-21)', () => {
+    expect(parseEnv({}, false).appLinkDomain).toBeNull();
+    expect(parseEnv({ EXPO_PUBLIC_APP_LINK_DOMAIN: ' ' }, false).appLinkDomain).toBeNull();
+  });
+
+  it('accepts a bare host name for payment links, lower-cased', () => {
+    expect(
+      parseEnv({ EXPO_PUBLIC_APP_LINK_DOMAIN: 'Pay.S-Bank.example' }, false).appLinkDomain,
+    ).toBe('pay.s-bank.example');
+  });
+
+  it.each([
+    'https://sbank.example',
+    'sbank.example/pay',
+    'sbank.example:443',
+    'user@sbank.example',
+    'localhost',
+  ])('rejects %s as a payment link domain without echoing it', (value) => {
+    expect(() => parseEnv({ EXPO_PUBLIC_APP_LINK_DOMAIN: value }, false)).toThrow(
+      'Invalid public app configuration: appLinkDomain',
+    );
+  });
 });

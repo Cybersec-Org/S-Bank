@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 import * as oidc from '@/shared/auth/oidc';
 import { pl } from '@/shared/i18n/pl';
+import { pendingPayment } from '@/shared/navigation/pending-payment';
 import { renderWithProviders } from '@/shared/testing/renderWithProviders';
 
 import { StartScreen } from './StartScreen';
@@ -89,6 +90,29 @@ describe('StartScreen', () => {
       await renderWithProviders(<StartScreen />, { apiMode: 'mock', signedInAs: 'customer' });
 
       expect(useRouter().replace).toHaveBeenCalledWith('/dashboard');
+    });
+
+    describe('with a payment link opened before the sign-in (TL-25)', () => {
+      const ID = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
+      beforeEach(() => pendingPayment.remember(ID));
+      afterEach(() => pendingPayment.clear());
+
+      it('takes the customer straight to the payment', async () => {
+        await renderWithProviders(<StartScreen />, { apiMode: 'mock', signedInAs: 'customer' });
+
+        expect(useRouter().replace).toHaveBeenCalledWith({
+          pathname: '/pay/[requestId]',
+          params: { requestId: ID },
+        });
+      });
+
+      it('forgets it for staff, who go to their own panel', async () => {
+        jest.replaceProperty(Platform, 'OS', 'web');
+        await renderWithProviders(<StartScreen />, { apiMode: 'mock', signedInAs: 'employee' });
+
+        expect(useRouter().replace).toHaveBeenCalledWith('/customers');
+        expect(pendingPayment.peek()).toBeNull();
+      });
     });
 
     it('opens the public pages from the links', async () => {

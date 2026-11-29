@@ -1,14 +1,15 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { OidcAuthError, type OidcErrorCode } from '@/shared/auth/oidc';
 import type { SignOutReason } from '@/shared/auth/session-store';
-import { homeRouteFor } from '@/shared/auth/roles';
+import { hasRole, homeRouteFor } from '@/shared/auth/roles';
 import { useSession } from '@/shared/auth/SessionProvider';
 import { useIsMockMode } from '@/shared/config/ApiModeProvider';
 import { isWebPlatform } from '@/shared/config/platform';
 import { pl } from '@/shared/i18n/pl';
+import { pendingPayment } from '@/shared/navigation/pending-payment';
 import { Banner, Box, Button, Logo, Screen, Text, useTheme } from '@/shared/ui';
 
 import { MockRoleSwitcher } from '../components/MockRoleSwitcher';
@@ -58,8 +59,27 @@ export function StartScreen() {
   const [activeMethod, setActiveMethod] = useState<LoginMethod | null>(null);
   const [devVisible, setDevVisible] = useState(false);
 
-  if (session.principal !== null) {
-    return <Redirect href={homeRouteFor(session.principal)} />;
+  const signedInPrincipal = session.principal;
+  const pendingRequestId = pendingPayment.peek();
+  const toPayment = pendingRequestId !== null && hasRole(signedInPrincipal, 'customer');
+  useEffect(() => {
+    // A payment link (P-21) is for customers only; staff signing in forget it.
+    if (signedInPrincipal !== null && !hasRole(signedInPrincipal, 'customer')) {
+      pendingPayment.clear();
+    }
+  }, [signedInPrincipal]);
+
+  if (signedInPrincipal !== null) {
+    // TL-25: a payment link opened without a session continues right after the sign-in.
+    return (
+      <Redirect
+        href={
+          toPayment
+            ? { pathname: '/pay/[requestId]', params: { requestId: pendingRequestId } }
+            : homeRouteFor(signedInPrincipal)
+        }
+      />
+    );
   }
 
   async function runOidc(method: LoginMethod): Promise<void> {

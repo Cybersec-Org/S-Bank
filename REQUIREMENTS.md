@@ -73,16 +73,17 @@ Odniesienia: kategorie [OWASP MASVS](https://mas.owasp.org/MASVS/) oraz [OWASP A
 
 ## 5. Wrażliwe elementy, które musimy chronić
 
-| Element                                             | Klasyfikacja         | Gdzie się znajduje                                    | Główna ochrona      |
-| --------------------------------------------------- | -------------------- | ----------------------------------------------------- | ------------------- |
-| Saldo, numer rachunku, historia transakcji          | Szczególnie wrażliwe | PostgreSQL; w aplikacji tylko w pamięci               | SR-05, SR-07, SR-09 |
-| Dane osobowe klienta (imię, nazwisko, e-mail)       | Poufne               | Keycloak                                              | SR-01, SR-05, SR-14 |
-| Hasła i klucze dostępu                              | Poufne               | Keycloak (skrót hasła, klucz publiczny passkey)       | SR-01, SR-02, SR-03 |
-| Tokeny sesji (access, refresh)                      | Poufne               | pamięć aplikacji; refresh token w Keychain / Keystore | SR-04, SR-09        |
-| Klucz podpisujący potwierdzenia i klucz CA dla mTLS | Poufne               | SoftHSM (PKCS#11)                                     | SR-10               |
-| Żądania płatności partnerów, certyfikaty partnerów  | Poufne / Wewnętrzne  | PostgreSQL                                            | SR-05, SR-08        |
-| Dziennik audytowy                                   | Poufne               | PostgreSQL                                            | SR-14               |
-| Lokalizacja, obraz z kamery, biometria              | Szczególnie wrażliwe | tylko urządzenie, bez zapisu i wysyłania              | SR-12               |
+| Element                                             | Klasyfikacja         | Gdzie się znajduje                                                                                                                          | Główna ochrona      |
+| --------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Saldo, numer rachunku, historia transakcji          | Szczególnie wrażliwe | PostgreSQL; w aplikacji tylko w pamięci                                                                                                     | SR-05, SR-07, SR-09 |
+| Dane osobowe klienta (imię, nazwisko, e-mail)       | Poufne               | Keycloak                                                                                                                                    | SR-01, SR-05, SR-14 |
+| Hasła i klucze dostępu                              | Poufne               | Keycloak (skrót hasła, klucz publiczny passkey)                                                                                             | SR-01, SR-02, SR-03 |
+| Tokeny sesji (access, refresh)                      | Poufne               | pamięć aplikacji; refresh token w Keychain / Keystore                                                                                       | SR-04, SR-09        |
+| Klucz podpisujący potwierdzenia i klucz CA dla mTLS | Poufne               | SoftHSM (PKCS#11)                                                                                                                           | SR-10               |
+| Żądania płatności partnerów, certyfikaty partnerów  | Poufne / Wewnętrzne  | PostgreSQL                                                                                                                                  | SR-05, SR-08        |
+| Dziennik audytowy                                   | Poufne               | PostgreSQL                                                                                                                                  | SR-14               |
+| Obraz z kamery, biometria                           | Szczególnie wrażliwe | tylko urządzenie, bez zapisu i wysyłania                                                                                                    | SR-12               |
+| Lokalizacja                                         | Szczególnie wrażliwe | przybliżona, tylko po zgodzie; do API wyłącznie na czas wyszukania bankomatów w okolicy (P-23), bez zapisu, logowania i powiązania z kontem | SR-12               |
 
 Pełna klasyfikacja danych jest w karcie projektu (sekcja 3) w [README.md](README.md).
 

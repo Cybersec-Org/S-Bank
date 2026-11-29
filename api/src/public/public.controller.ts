@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Post, Query } from '@nestjs
 import { ApiBadRequestResponse, ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { PublicService } from './public.service.js';
+import { DEFAULT_NEAR_RADIUS_METERS, MAX_NEAR_RADIUS_METERS, parseAtmsQuery } from './atms-query.js';
 import {
   SignatureService,
   type TransferConfirmationPayload,
@@ -49,7 +50,8 @@ export class PublicController {
 
   @Get('atms')
   @ApiOperation({
-    summary: 'Get ATM locations for map display and local GPS sorting (OpenStreetMap Overpass API)',
+    summary:
+      'Get ATM locations by city, or within a radius of an approximate point (P-23: sent by the app only after location consent, never logged)',
   })
   @ApiQuery({
     name: 'city',
@@ -57,9 +59,29 @@ export class PublicController {
     example: 'Katowice',
     description: 'Optional city name (e.g. Katowice, Dąbrowa Górnicza, Gliwice, Warszawa, Kraków)',
   })
+  @ApiQuery({ name: 'lat', required: false, example: 50.2599, description: 'Latitude -90..90, together with lng' })
+  @ApiQuery({ name: 'lng', required: false, example: 19.0216, description: 'Longitude -180..180, together with lat' })
+  @ApiQuery({
+    name: 'radius',
+    required: false,
+    example: DEFAULT_NEAR_RADIUS_METERS,
+    description: `Search radius in metres around lat/lng, 100..${MAX_NEAR_RADIUS_METERS} (default ${DEFAULT_NEAR_RADIUS_METERS})`,
+  })
   @ApiOkResponse({ type: AtmsDto })
-  async getAtms(@Query('city') city?: string) {
-    return this.publicService.getAtms(city);
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'Invalid coordinates or radius, or a city together with coordinates',
+  })
+  async getAtms(
+    @Query('city') city?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+    @Query('radius') radius?: string,
+  ) {
+    const query = parseAtmsQuery(city, lat, lng, radius);
+    return query.kind === 'near'
+      ? this.publicService.getAtmsNear(query.lat, query.lng, query.radius)
+      : this.publicService.getAtms(query.city);
   }
 
   @Get('terms')

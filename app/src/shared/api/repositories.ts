@@ -92,7 +92,7 @@ export function createHttpRepositories(
   return {
     accounts: createHttpAccountsRepository(transport),
     admin: createHttpAdminRepository(transport),
-    atms: createHttpAtmsRepository(),
+    atms: createHttpAtmsRepository(transport),
     employee: createHttpEmployeeRepository(transport),
     payments: createHttpPaymentsRepository(transport),
     rates: createHttpRatesRepository(transport),

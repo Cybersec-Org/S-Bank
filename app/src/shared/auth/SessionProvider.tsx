@@ -12,6 +12,8 @@ import { Platform } from 'react-native';
 
 import { useApiMode, useIsMockMode } from '@/shared/config/ApiModeProvider';
 
+import { pendingPayment } from '@/shared/navigation/pending-payment';
+
 import { DEV_API_PRINCIPALS } from './dev-api-identity';
 
 import {
@@ -249,6 +251,15 @@ function currentPath(): string | undefined {
     : undefined;
 }
 
+/**
+ * Web (P-21): a payment link opened without a session is kept in memory, but the sign-in reloads the tab. Its id
+ * travels in the single-use `returnTo` of the pending sign-in (P-17), so the customer lands on the payment.
+ */
+function pendingPaymentReturnTo(): Pick<AuthenticateOidcOptions, 'returnTo'> {
+  const requestId = Platform.OS === 'web' ? pendingPayment.peek() : null;
+  return requestId === null ? {} : { returnTo: `/pay/${requestId}` };
+}
+
 /** One completion per page load, so a React StrictMode double effect cannot reuse the single-use state. */
 let redirectCompletion: Promise<string> | null = null;
 
@@ -261,6 +272,12 @@ function completeRedirect(store: SessionStore): Promise<string> {
         throw new OidcAuthError('passkey_required', 'Staff must sign in with a Passkey');
       }
       store.setOidcSession(tokens);
+      // A payment link (P-21) is for customers; anyone else goes to their own home route.
+      const payment = returnTo?.startsWith('/pay/') === true;
+      if (payment && !hasRole(principal, 'customer')) {
+        pendingPayment.clear();
+        return homeRouteFor(principal);
+      }
       return returnTo ?? homeRouteFor(principal);
     })
     .catch((error: unknown) => {
@@ -299,8 +316,14 @@ export function useSession(): Session {
       hasRole: (role) => hasRole(principal, role),
       signInAsMock: store.signInAsMock,
       raiseMockAssurance: store.raiseMockAssurance,
-      signInWithPassword: () => signInThroughOidc(store, { acrValues: '1' }),
-      signInWithPasskey: () => signInThroughOidc(store, { acrValues: '2', passkeyLogin: true }),
+      signInWithPassword: () =>
+        signInThroughOidc(store, { acrValues: '1', ...pendingPaymentReturnTo() }),
+      signInWithPasskey: () =>
+        signInThroughOidc(store, {
+          acrValues: '2',
+          passkeyLogin: true,
+          ...pendingPaymentReturnTo(),
+        }),
       stepUpWithPasskey: () =>
         signInThroughOidc(store, {
           acrValues: '2',

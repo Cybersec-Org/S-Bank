@@ -73,11 +73,11 @@ export class AtmDto {
 export class AtmsDto {
   @ApiProperty({
     example: 'osm_nominatim_api',
-    description: 'sbank_directory, osm_cache, osm_nominatim_api or fallback',
+    description: 'sbank_directory, osm_cache, osm_nominatim_api, osm_nominatim_near (search around a point) or fallback',
   })
   source!: string;
 
-  @ApiProperty({ example: 'Katowice', description: 'Resolved city, ALL when no city was given' })
+  @ApiProperty({ example: 'Katowice', description: 'Resolved city, ALL when no city was given, NEAR for a search around a point' })
   city!: string;
 
   @ApiProperty({ type: [AtmDto] })

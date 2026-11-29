@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Platform } from 'react-native';
 
 import { ApiModeProvider } from '@/shared/config/ApiModeProvider';
+import { pendingPayment } from '@/shared/navigation/pending-payment';
 import { renderWithProviders } from '@/shared/testing/renderWithProviders';
 import { Button, Text } from '@/shared/ui';
 
@@ -194,6 +195,22 @@ describe('useSession in live mode', () => {
 
     expect(await screen.findByText('zalogowano')).toBeOnTheScreen();
     expect(store.getState().status).toBe('signedIn');
+  });
+
+  it('in the browser, carries a waiting payment link across the sign-in reload (P-21)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    pendingPayment.remember('3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b');
+    const authenticate = jest.spyOn(oidc, 'authenticateWithOidc').mockResolvedValue({
+      accessToken: makeJwt({ sub: 'kc-1', acr: '1', realm_access: { roles: ['customer'] } }),
+    });
+    await renderLive();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Hasło' }));
+
+    expect(authenticate).toHaveBeenCalledWith(
+      expect.objectContaining({ returnTo: '/pay/3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b' }),
+    );
+    pendingPayment.clear();
   });
 
   it('keeps a customer session from a password sign-in (acr=1)', async () => {

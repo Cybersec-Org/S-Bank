@@ -158,18 +158,29 @@ export const pl = {
   },
   atms: {
     title: 'Bankomaty',
-    intro: 'Lista bankomatów S-Bank w Twojej okolicy.',
+    intro: 'Bankomaty S-Bank i partnerów. Wybierz miasto albo pokaż najbliższe.',
     distance: (distance: string): string => `Odległość: ${distance}`,
     nearestButton: 'Pokaż najbliższe',
     rationaleTitle: 'Dlaczego pytamy o lokalizację',
     rationaleBody:
-      'Aby pokazać bankomaty najbliżej Ciebie, aplikacja potrzebuje jednorazowo poznać Twoją lokalizację. Zapytamy o zgodę dopiero teraz, nie zapisujemy jej ani nie wysyłamy na serwer. Aplikacja działa dalej także po odmowie.',
+      'Aby pokazać bankomaty najbliżej Ciebie, aplikacja potrzebuje jednorazowo poznać Twoją przybliżoną lokalizację. Zapytamy o zgodę dopiero teraz. Przybliżona lokalizacja trafi do serwera banku tylko na czas wyszukania bankomatów w okolicy – nie zapisujemy jej ani nie łączymy z Twoim kontem. Aplikacja działa dalej także po odmowie.',
     rationaleConfirm: 'Rozumiem, kontynuuj',
     rationaleDismiss: 'Nie teraz',
+    locating: 'Ustalamy przybliżoną lokalizację…',
+    locationDenied:
+      'Bez zgody na lokalizację nie pokażemy odległości. Wybierz miasto z listy poniżej. Zgodę możesz zmienić w ustawieniach telefonu.',
     locationUnavailable:
-      'Pobieranie lokalizacji zostanie dodane w zadaniu B-30. Pokazujemy listę statyczną.',
+      'Nie udało się ustalić lokalizacji (wyłączona lokalizacja w telefonie albo brak sygnału). Wybierz miasto z listy albo spróbuj ponownie.',
+    retryLocation: 'Spróbuj ponownie',
+    nearestNote: 'Bankomaty w promieniu ok. 5 km od Ciebie, posortowane według odległości.',
+    distanceNote: 'Odległości liczone od Twojej przybliżonej lokalizacji.',
+    nearMe: 'W pobliżu mnie',
+    cityLabel: 'Miasto',
+    citySheetTitle: 'Wybierz miasto',
+    allCities: 'Wszystkie bankomaty S-Bank',
+    noCash: 'chwilowo bez gotówki',
     emptyTitle: 'Brak bankomatów',
-    emptyMessage: 'Nie znaleziono bankomatów do wyświetlenia.',
+    emptyMessage: 'Nie znaleziono bankomatów do wyświetlenia. Wybierz inne miasto.',
   },
   terms: {
     title: 'Regulamin',
@@ -316,13 +327,20 @@ export const pl = {
   },
   scan: {
     title: 'Skanuj kod QR',
-    scannerPlaceholder: 'Skaner QR (kamera — B-23)',
     cameraRationale:
-      'Zgodę na użycie kamery zapytamy dopiero po wybraniu skanowania. Kod zawiera tylko identyfikator żądania, a szczegóły płatności pobieramy z banku.',
-    manualHeading: 'Wpisz identyfikator ręcznie (do testów)',
-    manualLabel: 'Identyfikator żądania płatności',
-    manualHint: 'Identyfikator ma postać UUID',
-    manualInvalid: 'To nie jest poprawny identyfikator żądania.',
+      'Do skanowania potrzebny jest aparat. Zgodę zapytamy dopiero po naciśnięciu przycisku. Kod zawiera tylko identyfikator żądania, a szczegóły płatności pobieramy z banku.',
+    enableCamera: 'Włącz aparat i skanuj',
+    cameraDenied:
+      'Bez dostępu do aparatu nie zeskanujesz kodu. Możesz wpisać identyfikator ręcznie poniżej albo zezwolić na aparat w ustawieniach telefonu.',
+    openSettings: 'Otwórz ustawienia aplikacji',
+    viewfinderLabel: 'Podgląd aparatu do skanowania kodu QR',
+    viewfinderHint: 'Skieruj aparat na kod QR płatności S-Bank.',
+    qrRejected:
+      'Ten kod QR nie jest płatnością S-Bank. Nic nie zostało otwarte – zeskanuj kod z aplikacji lub sklepu partnera.',
+    manualHeading: 'Albo wpisz ręcznie',
+    manualLabel: 'Identyfikator albo link żądania płatności',
+    manualHint: 'Identyfikator (UUID) albo link sbank://pay/…',
+    manualInvalid: 'To nie jest poprawny identyfikator ani link płatności S-Bank.',
     manualSubmit: 'Pokaż żądanie płatności',
   },
   payment: {

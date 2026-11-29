@@ -118,6 +118,36 @@
               "example": "Katowice",
               "type": "string"
             }
+          },
+          {
+            "name": "lat",
+            "required": false,
+            "in": "query",
+            "description": "Latitude -90..90, together with lng",
+            "schema": {
+              "example": 50.2599,
+              "type": "string"
+            }
+          },
+          {
+            "name": "lng",
+            "required": false,
+            "in": "query",
+            "description": "Longitude -180..180, together with lat",
+            "schema": {
+              "example": 19.0216,
+              "type": "string"
+            }
+          },
+          {
+            "name": "radius",
+            "required": false,
+            "in": "query",
+            "description": "Search radius in metres around lat/lng, 100..10000 (default 5000)",
+            "schema": {
+              "example": 5000,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -130,9 +160,19 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid coordinates or radius, or a city together with coordinates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
-        "summary": "Get ATM locations for map display and local GPS sorting (OpenStreetMap Overpass API)",
+        "summary": "Get ATM locations by city, or within a radius of an approximate point (P-23: sent by the app only after location consent, never logged)",
         "tags": [
           "Public"
         ]
@@ -2132,12 +2172,12 @@
           "source": {
             "type": "string",
             "example": "osm_nominatim_api",
-            "description": "sbank_directory, osm_cache, osm_nominatim_api or fallback"
+            "description": "sbank_directory, osm_cache, osm_nominatim_api, osm_nominatim_near (search around a point) or fallback"
           },
           "city": {
             "type": "string",
             "example": "Katowice",
-            "description": "Resolved city, ALL when no city was given"
+            "description": "Resolved city, ALL when no city was given, NEAR for a search around a point"
           },
           "atms": {
             "type": "array",
