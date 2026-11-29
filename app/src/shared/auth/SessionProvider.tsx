@@ -24,8 +24,11 @@ import {
   signOutFromOidc,
   type AuthenticateOidcOptions,
 } from './oidc';
+import { isStaffPanelUnavailableHere } from './platform-access';
 import { hasRole, homeRouteFor, type AssuranceLevel, type Principal, type Role } from './roles';
 import { biometricPreference } from './biometric-preference';
+import { duringBrowserAuth } from './browser-auth';
+import { cleanUpAfterReinstall } from './first-run';
 import { biometricVault, type BiometricVault } from './biometric-vault';
 import {
   createSessionStore,
@@ -33,6 +36,7 @@ import {
   type SignOutReason,
   type UnlockResult,
 } from './session-store';
+import { SessionLifecycle } from './SessionLifecycle';
 
 /** Phone biometric unlock (P-18). Always unavailable on the web and in the demo modes. */
 export interface BiometricsStatus {
@@ -86,8 +90,11 @@ export interface Session {
    */
   completeRedirectSignIn: () => Promise<string>;
   registerPasskey: () => Promise<void>;
-  /** Ends the session and drops every cached query, so no financial data outlives it. */
-  signOut: () => void;
+  /**
+   * Ends the session locally and in Keycloak and drops every cached query, so no financial data outlives it.
+   * `reason` is shown on the start screen when the app ended the session by itself (P-19 time limits).
+   */
+  signOut: (reason?: SignOutReason) => void;
   readonly biometrics: BiometricsStatus;
   /** Phone: biometric prompt → stored refresh token → signed in (TL-17). */
   unlockWithBiometrics: () => Promise<UnlockResult>;
@@ -128,7 +135,12 @@ export function SessionProvider({ children, store, vault = biometricVault }: Ses
       return;
     }
     let active = true;
-    void Promise.all([vault.isAvailable(), vault.isEnabled(), biometricPreference.wasAsked()])
+    // TL-23: a fresh install first removes what an earlier install left in the Keychain (iOS keeps it).
+    void cleanUpAfterReinstall(vault)
+      .catch(() => false)
+      .then(() =>
+        Promise.all([vault.isAvailable(), vault.isEnabled(), biometricPreference.wasAsked()]),
+      )
       .then(([available, enabled, asked]) => {
         if (!active) {
           return;
@@ -154,7 +166,12 @@ export function SessionProvider({ children, store, vault = biometricVault }: Ses
   useEffect(
     () =>
       resolvedStore.subscribe(() => {
-        if (resolvedStore.getState().status === 'signedOut') {
+        const { status } = resolvedStore.getState();
+        if (status === 'locked') {
+          // Phone, 2 min in the background (P-19): balances and history leave memory with the tokens.
+          queryClient.clear();
+        }
+        if (status === 'signedOut') {
           queryClient.clear();
           // The store removed the stored session on sign-out (P-18); the next sign-in offers biometrics again.
           setBiometrics((current) => {
@@ -179,7 +196,10 @@ export function SessionProvider({ children, store, vault = biometricVault }: Ses
 
   return (
     <SessionStoreContext.Provider value={resolvedStore}>
-      <BiometricsContext.Provider value={biometricsContext}>{children}</BiometricsContext.Provider>
+      <BiometricsContext.Provider value={biometricsContext}>
+        {children}
+        <SessionLifecycle />
+      </BiometricsContext.Provider>
     </SessionStoreContext.Provider>
   );
 }
@@ -202,12 +222,21 @@ async function signInThroughOidc(
   options: AuthenticateOidcOptions,
 ): Promise<void> {
   const wasLocked = store.getState().status === 'locked';
-  const tokens = await authenticateWithOidc(options);
+  const tokens = await duringBrowserAuth(() => authenticateWithOidc(options));
   if (wasLocked) {
     // Signed in another way instead of unlocking: the stored session (maybe of someone else) must not come back.
     await store.disableBiometrics().catch(() => undefined);
   }
-  if (requiresPasskeyForStaff(parseJwtPrincipal(tokens.accessToken))) {
+  const principal = parseJwtPrincipal(tokens.accessToken);
+  if (isStaffPanelUnavailableHere(principal)) {
+    // P-10: checked first – on a phone a staff member cannot continue with any sign-in method.
+    void signOutFromOidc(tokens);
+    throw new OidcAuthError(
+      'staff_web_only',
+      'Staff panels are available in a browser on a computer',
+    );
+  }
+  if (requiresPasskeyForStaff(principal)) {
     void signOutFromOidc(tokens);
     throw new OidcAuthError('passkey_required', 'Staff must sign in with a Passkey');
   }
@@ -282,12 +311,12 @@ export function useSession(): Session {
       completeRedirectSignIn: () => completeRedirect(store),
       registerPasskey: () =>
         signInThroughOidc(store, { kcAction: 'webauthn-register-passwordless' }),
-      signOut: () => {
+      signOut: (reason) => {
         const current = store.getState();
         const refreshToken = current.status === 'signedIn' ? current.refreshToken : undefined;
         const idToken = current.status === 'signedIn' ? current.idToken : undefined;
         // SessionProvider's store subscription drops every cached query on this transition.
-        store.signOut();
+        store.signOut(reason);
         if (!mockEnabled && (refreshToken !== undefined || idToken !== undefined)) {
           void signOutFromOidc({ refreshToken, idToken });
         }

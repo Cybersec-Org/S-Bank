@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { isWebPlatform } from '@/shared/config/platform';
 import { pl } from '@/shared/i18n/pl';
 import { AsyncBoundary, Banner, Box, Button, ListItem, Screen, Text } from '@/shared/ui';
 
@@ -18,7 +19,8 @@ export function AtmsScreen() {
     <Screen>
       <Text tone="muted">{pl.atms.intro}</Text>
 
-      {step === 'idle' ? (
+      {/* Location is a phone feature; the web gets a city choice instead (stage 15), never a location request. */}
+      {step === 'idle' && !isWebPlatform() ? (
         <Button label={pl.atms.nearestButton} onPress={() => setStep('explaining')} />
       ) : null}
       {step === 'explaining' ? (

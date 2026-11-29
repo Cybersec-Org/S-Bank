@@ -59,6 +59,9 @@ export const pl = {
   secureStorage: {
     authenticationPrompt: 'Potwierdź tożsamość, aby odblokować sesję S-Bank.',
   },
+  lifecycle: {
+    coverLabel: 'S-Bank – widok zasłonięty',
+  },
   roles: {
     customer: 'Klient',
     employee: 'Pracownik',
@@ -100,8 +103,13 @@ export const pl = {
       'Odmowa dostępu. Pracownik i administrator muszą zalogować się kluczem dostępu (Passkey).',
     loginFailed: 'Nie udało się zalogować przez serwer tożsamości. Spróbuj ponownie.',
     sessionExpired: 'Sesja wygasła. Zaloguj się ponownie.',
+    signedOutBackground:
+      'Wylogowaliśmy Cię po 2 minutach w tle. Zaloguj się ponownie albo włącz odblokowanie biometrią w Profilu.',
+    signedOutIdle: 'Wylogowaliśmy Cię po 15 minutach bez aktywności. Zaloguj się ponownie.',
     accessRejected:
       'Bank nie wpuścił tego konta do bankowości (np. brak powiązanego klienta). Skontaktuj się z bankiem.',
+    staffWebOnly:
+      'Panel dostępny w przeglądarce na komputerze. Na telefonie możesz korzystać tylko z bankowości klienta.',
     loginPasskeyRequired:
       'Pracownik i administrator logują się kluczem dostępu. Wybierz „Zaloguj się kluczem dostępu”.',
     registerPasskey: 'Zarejestruj klucz dostępu (Passkey)',

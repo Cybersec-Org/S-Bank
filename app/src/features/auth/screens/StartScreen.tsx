@@ -7,6 +7,7 @@ import type { SignOutReason } from '@/shared/auth/session-store';
 import { homeRouteFor } from '@/shared/auth/roles';
 import { useSession } from '@/shared/auth/SessionProvider';
 import { useIsMockMode } from '@/shared/config/ApiModeProvider';
+import { isWebPlatform } from '@/shared/config/platform';
 import { pl } from '@/shared/i18n/pl';
 import { Banner, Box, Button, Logo, Screen, Text, useTheme } from '@/shared/ui';
 
@@ -18,6 +19,7 @@ const ERROR_MESSAGES: Readonly<Record<OidcErrorCode, string>> = {
   cancelled: pl.start.loginCancelled,
   access_denied: pl.start.loginAccessDenied,
   passkey_required: pl.start.loginPasskeyRequired,
+  staff_web_only: pl.start.staffWebOnly,
   session_expired: pl.start.sessionExpired,
   failed: pl.start.loginFailed,
 };
@@ -25,6 +27,8 @@ const ERROR_MESSAGES: Readonly<Record<OidcErrorCode, string>> = {
 const SIGN_OUT_MESSAGES: Readonly<Record<SignOutReason, string>> = {
   session_expired: pl.start.sessionExpired,
   access_rejected: pl.start.accessRejected,
+  background_timeout: pl.start.signedOutBackground,
+  idle_timeout: pl.start.signedOutIdle,
 };
 
 /** Web (P-17): a sign-in that came back with an error lands here as `/?authError=<code>`. */
@@ -163,8 +167,8 @@ export function StartScreen() {
         {authError === null ? null : <Banner tone="warning">{authError}</Banner>}
 
         {/* Phone, live: a session stored behind biometrics (P-18) – "Unlock with biometrics" is active. The demo
-            keeps the disabled placeholder; the web never shows it. */}
-        {isMock || session.status === 'locked' ? (
+            keeps the disabled placeholder on a phone; the web never shows it, in any mode (P-10, TL-22). */}
+        {(isMock && !isWebPlatform()) || session.status === 'locked' ? (
           <>
             <Box direction="row" align="center" gap="md">
               <View

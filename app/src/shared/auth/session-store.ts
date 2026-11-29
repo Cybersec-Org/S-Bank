@@ -16,10 +16,10 @@ import { SECURE_STORAGE_KEYS } from './secure-storage.types';
 const LEGACY_REFRESH_TOKEN_KEY = 'sbank_refresh_token';
 
 /**
- * Removes any refresh token left in the Keychain / Keystore. Since stage 9 the refresh token lives only in memory
- * until the biometric opt-in of stage 11 (P-09), so this only cleans up entries from older builds.
+ * Removes any refresh token left in the Keychain / Keystore by older builds (before P-18 it was stored as plain
+ * entries). Also used after a reinstall (`first-run.ts`).
  */
-async function clearPersistedRefreshToken(): Promise<void> {
+export async function clearPersistedRefreshToken(): Promise<void> {
   await Promise.all([
     secureStorage.deleteItem(SECURE_STORAGE_KEYS.refreshToken),
     secureStorage.deleteItem(LEGACY_REFRESH_TOKEN_KEY),
@@ -29,9 +29,16 @@ async function clearPersistedRefreshToken(): Promise<void> {
 /**
  * Why the session ended without the user pressing "Sign out": `session_expired` – Keycloak refused the refresh
  * token (idle/max time, killed by an administrator, reuse); `access_rejected` – the API refused a fresh token
- * (e.g. no customer linked to this login, role removed).
+ * (e.g. no customer linked to this login, role removed); `background_timeout` / `idle_timeout` – the app's own
+ * time limits.
  */
-export type SignOutReason = 'session_expired' | 'access_rejected';
+export type SignOutReason =
+  | 'session_expired'
+  | 'access_rejected'
+  /** Phone without biometric unlock: more than 2 min in the background (P-19). */
+  | 'background_timeout'
+  /** Web: 15 min without activity (P-19). */
+  | 'idle_timeout';
 
 export type SessionState =
   | { readonly status: 'signedOut'; readonly reason?: SignOutReason | undefined }

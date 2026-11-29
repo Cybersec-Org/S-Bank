@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { pl } from '@/shared/i18n/pl';
@@ -41,5 +42,18 @@ describe('ScanScreen', () => {
 
     expect(screen.getByText(`${pl.common.fieldError}: ${pl.scan.manualInvalid}`)).toBeOnTheScreen();
     expect(useRouter().push).not.toHaveBeenCalled();
+  });
+});
+
+describe('ScanScreen in the browser on a computer (P-10)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('offers only the manual entry, without the camera', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    await renderWithProviders(<ScanScreen />, { signedInAs: 'customer' });
+
+    expect(screen.queryByText(pl.scan.scannerPlaceholder)).toBeNull();
+    expect(screen.queryByText(pl.scan.cameraRationale)).toBeNull();
+    expect(screen.getByRole('button', { name: pl.scan.manualSubmit })).toBeOnTheScreen();
   });
 });

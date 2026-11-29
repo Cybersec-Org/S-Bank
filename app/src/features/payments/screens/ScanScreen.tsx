@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { pl } from '@/shared/i18n/pl';
 import { useGoBack } from '@/shared/navigation/useGoBack';
 import { isUuid } from '@/shared/lib/ids';
+import { isWebPlatform } from '@/shared/config/platform';
 import { Banner, Box, Button, PlaceholderBlock, Screen, Text, TextField } from '@/shared/ui';
 
 /**
@@ -31,8 +32,13 @@ export function ScanScreen() {
 
   return (
     <Screen title={pl.scan.title} onBack={goBack} backLabel={pl.common.backToDashboard}>
-      <PlaceholderBlock label={pl.scan.scannerPlaceholder} />
-      <Banner tone="info">{pl.scan.cameraRationale}</Banner>
+      {/* The camera scanner is a phone feature; a computer enters the request id by hand (P-10, stage 13). */}
+      {isWebPlatform() ? null : (
+        <>
+          <PlaceholderBlock label={pl.scan.scannerPlaceholder} />
+          <Banner tone="info">{pl.scan.cameraRationale}</Banner>
+        </>
+      )}
       <Box gap="md">
         <Text variant="heading">{pl.scan.manualHeading}</Text>
         <TextField

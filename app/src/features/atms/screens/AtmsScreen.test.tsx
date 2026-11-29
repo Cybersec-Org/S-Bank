@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { ApiProblem } from '@/shared/api/problem';
 import { pl } from '@/shared/i18n/pl';
@@ -67,5 +68,17 @@ describe('AtmsScreen', () => {
     });
 
     expect(await screen.findByText(pl.errors.server)).toBeOnTheScreen();
+  });
+});
+
+describe('AtmsScreen in the browser on a computer (P-10)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('lists ATMs without offering a location request', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    await renderWithProviders(<AtmsScreen />);
+
+    expect(await screen.findByText('Bankomat S-Bank Rynek')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: pl.atms.nearestButton })).toBeNull();
   });
 });

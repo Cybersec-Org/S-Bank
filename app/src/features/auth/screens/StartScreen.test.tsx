@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
+import { Platform } from 'react-native';
 
 import * as oidc from '@/shared/auth/oidc';
 import { pl } from '@/shared/i18n/pl';
@@ -16,6 +17,8 @@ function makeJwt(payload: Record<string, unknown>): string {
 }
 
 describe('StartScreen', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   describe('in mock mode', () => {
     it('shows the logo, the tagline, both login buttons, the info panel and the links', async () => {
       await renderWithProviders(<StartScreen />, { apiMode: 'mock' });
@@ -31,10 +34,18 @@ describe('StartScreen', () => {
       expect(screen.getByRole('link', { name: pl.start.linkTerms })).toBeOnTheScreen();
     });
 
-    it('keeps biometric unlock inactive in this stage', async () => {
+    it('keeps biometric unlock inactive on a phone', async () => {
       await renderWithProviders(<StartScreen />, { apiMode: 'mock' });
 
       expect(screen.getByRole('button', { name: pl.start.unlockBiometrics })).toBeDisabled();
+    });
+
+    it('shows no biometric unlock in the browser (TL-22)', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
+      await renderWithProviders(<StartScreen />, { apiMode: 'mock' });
+
+      expect(screen.queryByRole('button', { name: pl.start.unlockBiometrics })).toBeNull();
+      expect(screen.queryByText(pl.start.sessionDivider)).toBeNull();
     });
 
     it.each([pl.start.loginPasskey, pl.start.loginPassword])(
@@ -49,7 +60,8 @@ describe('StartScreen', () => {
       },
     );
 
-    it('hides the staff sign-in until the developer toggle is pressed', async () => {
+    it('hides the staff sign-in until the developer toggle is pressed (web)', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
       const { store } = await renderWithProviders(<StartScreen />, { apiMode: 'mock' });
       expect(screen.queryByRole('button', { name: pl.start.devEmployee })).not.toBeOnTheScreen();
 
@@ -59,6 +71,19 @@ describe('StartScreen', () => {
       const state = store.getState();
       expect(state.status === 'signedIn' && state.principal.roles).toEqual(['employee']);
     });
+
+    it.each([pl.start.devEmployee, pl.start.devAdmin])(
+      'on a phone, "%s" explains that the panel is web-only and signs nobody in (TL-21)',
+      async (label) => {
+        const { store } = await renderWithProviders(<StartScreen />, { apiMode: 'mock' });
+
+        await fireEvent.press(screen.getByRole('button', { name: pl.start.devToggle }));
+        await fireEvent.press(screen.getByRole('button', { name: label }));
+
+        expect(screen.getByText(pl.start.staffWebOnly)).toBeOnTheScreen();
+        expect(store.getState().status).toBe('signedOut');
+      },
+    );
 
     it('redirects a signed-in customer to the dashboard', async () => {
       await renderWithProviders(<StartScreen />, { apiMode: 'mock', signedInAs: 'customer' });
@@ -130,6 +155,8 @@ describe('StartScreen', () => {
     it.each([
       ['session_expired', pl.start.sessionExpired],
       ['access_rejected', pl.start.accessRejected],
+      ['background_timeout', pl.start.signedOutBackground],
+      ['idle_timeout', pl.start.signedOutIdle],
     ] as const)('explains a %s sign-out', async (reason, message) => {
       await renderWithProviders(<StartScreen />, { apiMode: 'live', signOutReason: reason });
 

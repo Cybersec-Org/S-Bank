@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Platform } from 'react-native';
 
 import { ApiModeProvider } from '@/shared/config/ApiModeProvider';
 import { renderWithProviders } from '@/shared/testing/renderWithProviders';
@@ -18,7 +19,7 @@ function Probe() {
     <>
       <Text>{session.principal === null ? 'brak sesji' : session.principal.displayName}</Text>
       <Text>{`pamięć podręczna: ${queryClient.getQueryCache().getAll().length}`}</Text>
-      <Button label="Wyloguj" onPress={session.signOut} />
+      <Button label="Wyloguj" onPress={() => session.signOut()} />
     </>
   );
 }
@@ -145,7 +146,8 @@ describe('useSession in live mode', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('does not keep a staff session without a Passkey (acr=1) and ends it in Keycloak', async () => {
+  it('does not keep a staff session without a Passkey (acr=1) and ends it in Keycloak (web)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
     const tokens = {
       accessToken: makeJwt({ sub: 'emp', acr: '1', realm_access: { roles: ['employee'] } }),
       refreshToken: 'refresh-staff',
@@ -159,6 +161,39 @@ describe('useSession in live mode', () => {
     expect(await screen.findByText('passkey_required')).toBeOnTheScreen();
     expect(store.getState().status).toBe('signedOut');
     expect(signOutSpy).toHaveBeenCalledWith(tokens);
+  });
+
+  it.each(['android', 'ios'] as const)(
+    'ends any staff sign-in on a phone (%s): the panels are web-only (P-10, TL-21)',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      const tokens = {
+        accessToken: makeJwt({ sub: 'adm', acr: '2', realm_access: { roles: ['admin'] } }),
+        refreshToken: 'refresh-admin',
+      };
+      jest.spyOn(oidc, 'authenticateWithOidc').mockResolvedValue(tokens);
+      const signOutSpy = jest.spyOn(oidc, 'signOutFromOidc').mockResolvedValue();
+      const { store } = await renderLive();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Hasło' }));
+
+      expect(await screen.findByText('staff_web_only')).toBeOnTheScreen();
+      expect(store.getState().status).toBe('signedOut');
+      expect(signOutSpy).toHaveBeenCalledWith(tokens);
+    },
+  );
+
+  it('keeps a staff session with a Passkey in the browser on a computer', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    jest.spyOn(oidc, 'authenticateWithOidc').mockResolvedValue({
+      accessToken: makeJwt({ sub: 'emp', acr: '2', realm_access: { roles: ['employee'] } }),
+    });
+    const { store } = await renderLive();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Hasło' }));
+
+    expect(await screen.findByText('zalogowano')).toBeOnTheScreen();
+    expect(store.getState().status).toBe('signedIn');
   });
 
   it('keeps a customer session from a password sign-in (acr=1)', async () => {
@@ -217,7 +252,11 @@ function BiometricsProbe() {
 }
 
 describe('biometric unlock on a phone (P-18)', () => {
-  beforeEach(() => AsyncStorage.clear());
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    // Not a fresh install: the first-run clean-up (TL-23) has its own test.
+    await AsyncStorage.setItem('sbank.has-run-before', 'true');
+  });
 
   function vault(enabled: boolean, available = true) {
     return {

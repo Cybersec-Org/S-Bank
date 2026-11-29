@@ -79,6 +79,8 @@ export type OidcErrorCode =
   | 'access_denied'
   | 'failed'
   | 'passkey_required'
+  /** Employee / admin signed in on a phone: their panels are web-only (P-10, TL-21). */
+  | 'staff_web_only'
   /** Keycloak refused the refresh token (`invalid_grant`): SSO session ended, revoked or reused. */
   | 'session_expired';
 

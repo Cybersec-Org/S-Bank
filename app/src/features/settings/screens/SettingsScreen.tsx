@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { describeProblem } from '@/shared/api/problem';
 import { useSession } from '@/shared/auth/SessionProvider';
 import { useIsMockMode } from '@/shared/config/ApiModeProvider';
+import { isWebPlatform } from '@/shared/config/platform';
 import { pl } from '@/shared/i18n/pl';
 import { formatDate } from '@/shared/lib/dates';
 import { AsyncBoundary, Banner, Box, Button, ListItem, Screen, Text, Toggle } from '@/shared/ui';
@@ -77,7 +78,8 @@ export function SettingsScreen() {
       )}
       {livePasskeyNotice === null ? null : <Banner tone="info">{livePasskeyNotice}</Banner>}
 
-      {isMock ? (
+      {/* Biometrics are a phone feature: the web shows no switch, in any mode (P-10, TL-22). */}
+      {isMock && !isWebPlatform() ? (
         <Box gap="sm">
           <Text variant="heading">{pl.settings.securityHeading}</Text>
           <AsyncBoundary

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { ApiProblem } from '@/shared/api/problem';
@@ -76,5 +77,19 @@ describe('SettingsScreen', () => {
     expect(store.getState().status).toBe('signedOut');
     expect(clearSpy).toHaveBeenCalledTimes(1);
     expect(useRouter().replace).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('SettingsScreen in the browser on a computer (P-10, TL-22)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(['mock', 'live'] as const)('shows no biometrics switch (%s mode)', async (apiMode) => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    await renderWithProviders(
+      <SettingsScreen />,
+      apiMode === 'mock' ? { apiMode, signedInAs: 'customer' } : { apiMode },
+    );
+
+    expect(screen.queryByRole('switch', { name: pl.settings.biometrics })).toBeNull();
   });
 });
