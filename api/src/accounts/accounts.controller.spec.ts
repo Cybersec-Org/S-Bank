@@ -120,6 +120,15 @@ describe('AccountsController authorization', () => {
     ).toThrow(ForbiddenException);
   });
 
+  it('lets roles that may read accounts reach the transfer confirmation (ownership checked in the service)', () => {
+    expect(authorize('getTransferConfirmation', user(Role.CLIENT, 'client-1'))).toBe(true);
+    expect(authorize('getTransferConfirmation', user(Role.EMPLOYEE, 'employee-1'))).toBe(true);
+  });
+
+  it('denies the transfer confirmation without an authenticated user', () => {
+    expect(() => authorize('getTransferConfirmation', undefined)).toThrow();
+  });
+
   it('allows an employee to update account status', () => {
     expect(
       authorize('updateStatus', user(Role.EMPLOYEE, 'employee-1')),

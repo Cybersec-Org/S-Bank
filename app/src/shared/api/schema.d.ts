@@ -96,7 +96,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get bank public key (PEM) for verifying transfer confirmations */
+    /**
+     * Get the bank public key for verifying transfer confirmations
+     * @description The private key never leaves the PKCS#11 token (SoftHSM2). The key is returned as PEM and as JWK, with its RFC 7638 thumbprint (keyId), SPKI fingerprint and the rules for building the signed bytes.
+     */
     get: operations['PublicController_getPublicKeys'];
     put?: never;
     post?: never;
@@ -269,6 +272,26 @@ export interface paths {
     };
     /** Get transfer draft details with BOLA protection */
     get: operations['AccountsController_getTransferDraft'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/transfers/{id}/confirmation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download the signed confirmation of an executed transfer
+     * @description Rebuilt from the stored transfer and verified again with the bank public key on every request. verification.valid=false means the stored data no longer matches the signature (logged as a security incident).
+     */
+    get: operations['AccountsController_getTransferConfirmation'];
     put?: never;
     post?: never;
     delete?: never;
@@ -636,18 +659,75 @@ export interface components {
       /** @description Static HTML document; render in a sandbox without JavaScript */
       html: string;
     };
+    PublicKeyJwkDto: {
+      /**
+       * @example EC
+       * @enum {string}
+       */
+      kty: 'EC';
+      /**
+       * @example P-256
+       * @enum {string}
+       */
+      crv: 'P-256';
+      /**
+       * @description X coordinate, base64url
+       * @example ZMqq9Ke2dZyVz5hYHqXUi_xHJ3MPrJXzCjSnNCRlxjc
+       */
+      x: string;
+      /**
+       * @description Y coordinate, base64url
+       * @example 5LxF3mExuK0R2LYEsHlNs5nbjRvL7JHOEx8yjCjTZKY
+       */
+      y: string;
+      /** @description Same as keyId (RFC 7638 thumbprint) */
+      kid: string;
+      /**
+       * @example sig
+       * @enum {string}
+       */
+      use: 'sig';
+    };
     PublicKeyDto: {
-      /** @example sbank-transfer-signing-2026 */
+      /**
+       * @description RFC 7638 JWK thumbprint (SHA-256, base64url) of the signing key; changes when the key is replaced
+       * @example fRCPj0QmT4Rh0-1bH2Ny6zP9Vb6w0Z4tq3u9H1pDqYk
+       */
       keyId: string;
-      /** @example ECDSA_P256_SHA256 */
+      /** @example ECDSA-P256-SHA256 */
       algorithm: string;
       /**
-       * @description SoftHSM2-PKCS11 or Software-HSM-Fallback
-       * @example Software-HSM-Fallback
+       * @description Where the private key is kept: PKCS#11 token, or an in-memory key outside the container
+       * @example SoftHSM2-PKCS11
+       * @enum {string}
        */
-      provider: string;
+      provider: 'SoftHSM2-PKCS11' | 'Software-HSM-Fallback';
       /** @description SPKI public key in PEM format */
       publicKeyPem: string;
+      /** @description The same public key as a JWK (RFC 7517) */
+      publicKeyJwk: components['schemas']['PublicKeyJwkDto'];
+      /**
+       * @description SHA-256 of the SPKI DER, lowercase hex, for comparing the key over another channel
+       * @example 9f2c4d0b5e8a7f61c3d2b1a0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0
+       */
+      fingerprintSha256: string;
+      /**
+       * @description Encoding of the signature field in transfer confirmations
+       * @example ASN.1 DER, base64
+       */
+      signatureEncoding: string;
+      /**
+       * @description Signed bytes = JSON.stringify of an object with exactly these confirmation fields, in this order (UTF-8)
+       * @example [
+       *       "operationNumber",
+       *       "senderIban",
+       *       "receiverIban",
+       *       "amount",
+       *       "currency",
+       *       "executedAt"
+       *     ]
+       */
+      signedFields: string[];
     };
     VerifyConfirmationPayloadDto: {
       /** @example OP-1795725463000-1234 */
@@ -671,6 +751,8 @@ export interface components {
     VerifyConfirmationResultDto: {
       /** @example true */
       valid: boolean;
+      /** @description keyId of the public key used for the check (same as GET /public/keys) */
+      keyId: string;
     };
     AccountDto: {
       /** @example acc-1 */
@@ -795,6 +877,8 @@ export interface components {
       status: string;
       /** @description ECDSA P-256 signature (base64) of the confirmation */
       signature: string | null;
+      /** @description keyId of the key that made the signature (see GET /public/keys) */
+      signatureKeyId: string | null;
       /** Format: date-time */
       createdAt: string;
       /** Format: date-time */
@@ -882,6 +966,36 @@ export interface components {
       /** Format: date-time */
       executedAt: string;
     };
+    ConfirmationVerificationDto: {
+      /**
+       * @description The stored confirmation still matches its signature
+       * @example true
+       */
+      valid: boolean;
+      /** @description keyId of the public key used for the check */
+      checkedWithKeyId: string;
+      /**
+       * @description Why valid is false: stored data changed after signing, or the transfer was signed with a key that is no longer published
+       * @example null
+       * @enum {string|null}
+       */
+      reason: 'SIGNATURE_MISMATCH' | 'SIGNED_WITH_OTHER_KEY' | null;
+    };
+    TransferConfirmationDto: {
+      /** Format: uuid */
+      transferId: string;
+      /** @description Signed fields, rebuilt from the stored transfer */
+      confirmationPayload: components['schemas']['TransferConfirmationPayloadDto'];
+      /** @description ECDSA P-256 signature, ASN.1 DER, base64 */
+      signature: string;
+      /** @description keyId of the signing key */
+      signatureKeyId: string | null;
+      /** @example ECDSA-P256-SHA256 */
+      algorithm: string;
+      /** @example ASN.1 DER, base64 */
+      signatureEncoding: string;
+      verification: components['schemas']['ConfirmationVerificationDto'];
+    };
     TransferConfirmedDto: {
       /** Format: uuid */
       id: string;
@@ -900,6 +1014,8 @@ export interface components {
       currency: string;
       /** @description ECDSA P-256 signature (base64) of confirmationPayload; verify with GET /public/keys */
       signature: string;
+      /** @description keyId (RFC 7638 thumbprint) of the HSM key that made the signature; matches GET /public/keys */
+      signatureKeyId: string;
       confirmationPayload: components['schemas']['TransferConfirmationPayloadDto'];
     };
     TransferCancelledDto: {
@@ -1706,6 +1822,54 @@ export interface operations {
         };
       };
       /** @description TRANSFER_NOT_FOUND */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
+    };
+  };
+  AccountsController_getTransferConfirmation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransferConfirmationDto'];
+        };
+      };
+      /** @description Missing, invalid or expired token, or a CLIENT not linked to a customer */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
+      /** @description Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponseDto'];
+        };
+      };
+      /** @description TRANSFER_NOT_FOUND (unknown, not executed, or not readable by the caller) */
       404: {
         headers: {
           [name: string]: unknown;

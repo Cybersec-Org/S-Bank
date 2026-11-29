@@ -162,6 +162,7 @@
     },
     "/public/keys": {
       "get": {
+        "description": "The private key never leaves the PKCS#11 token (SoftHSM2). The key is returned as PEM and as JWK, with its RFC 7638 thumbprint (keyId), SPKI fingerprint and the rules for building the signed bytes.",
         "operationId": "PublicController_getPublicKeys",
         "parameters": [],
         "responses": {
@@ -176,7 +177,7 @@
             }
           }
         },
-        "summary": "Get bank public key (PEM) for verifying transfer confirmations",
+        "summary": "Get the bank public key for verifying transfer confirmations",
         "tags": [
           "Public"
         ]
@@ -881,6 +882,73 @@
           }
         ],
         "summary": "Get transfer draft details with BOLA protection",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers/{id}/confirmation": {
+      "get": {
+        "description": "Rebuilt from the stored transfer and verified again with the bank public key on every request. verification.valid=false means the stored data no longer matches the signature (logged as a security incident).",
+        "operationId": "AccountsController_getTransferConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferConfirmationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TRANSFER_NOT_FOUND (unknown, not executed, or not readable by the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the signed confirmation of an executed transfer",
         "tags": [
           "Banking API"
         ]
@@ -2174,32 +2242,122 @@
           "html"
         ]
       },
+      "PublicKeyJwkDto": {
+        "type": "object",
+        "properties": {
+          "kty": {
+            "type": "string",
+            "enum": [
+              "EC"
+            ],
+            "example": "EC"
+          },
+          "crv": {
+            "type": "string",
+            "enum": [
+              "P-256"
+            ],
+            "example": "P-256"
+          },
+          "x": {
+            "type": "string",
+            "description": "X coordinate, base64url",
+            "example": "ZMqq9Ke2dZyVz5hYHqXUi_xHJ3MPrJXzCjSnNCRlxjc"
+          },
+          "y": {
+            "type": "string",
+            "description": "Y coordinate, base64url",
+            "example": "5LxF3mExuK0R2LYEsHlNs5nbjRvL7JHOEx8yjCjTZKY"
+          },
+          "kid": {
+            "type": "string",
+            "description": "Same as keyId (RFC 7638 thumbprint)"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "sig"
+            ],
+            "example": "sig"
+          }
+        },
+        "required": [
+          "kty",
+          "crv",
+          "x",
+          "y",
+          "kid",
+          "use"
+        ]
+      },
       "PublicKeyDto": {
         "type": "object",
         "properties": {
           "keyId": {
             "type": "string",
-            "example": "sbank-transfer-signing-2026"
+            "description": "RFC 7638 JWK thumbprint (SHA-256, base64url) of the signing key; changes when the key is replaced",
+            "example": "fRCPj0QmT4Rh0-1bH2Ny6zP9Vb6w0Z4tq3u9H1pDqYk"
           },
           "algorithm": {
             "type": "string",
-            "example": "ECDSA_P256_SHA256"
+            "example": "ECDSA-P256-SHA256"
           },
           "provider": {
             "type": "string",
-            "example": "Software-HSM-Fallback",
-            "description": "SoftHSM2-PKCS11 or Software-HSM-Fallback"
+            "enum": [
+              "SoftHSM2-PKCS11",
+              "Software-HSM-Fallback"
+            ],
+            "example": "SoftHSM2-PKCS11",
+            "description": "Where the private key is kept: PKCS#11 token, or an in-memory key outside the container"
           },
           "publicKeyPem": {
             "type": "string",
             "description": "SPKI public key in PEM format"
+          },
+          "publicKeyJwk": {
+            "description": "The same public key as a JWK (RFC 7517)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicKeyJwkDto"
+              }
+            ]
+          },
+          "fingerprintSha256": {
+            "type": "string",
+            "description": "SHA-256 of the SPKI DER, lowercase hex, for comparing the key over another channel",
+            "example": "9f2c4d0b5e8a7f61c3d2b1a0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0"
+          },
+          "signatureEncoding": {
+            "type": "string",
+            "example": "ASN.1 DER, base64",
+            "description": "Encoding of the signature field in transfer confirmations"
+          },
+          "signedFields": {
+            "example": [
+              "operationNumber",
+              "senderIban",
+              "receiverIban",
+              "amount",
+              "currency",
+              "executedAt"
+            ],
+            "description": "Signed bytes = JSON.stringify of an object with exactly these confirmation fields, in this order (UTF-8)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "keyId",
           "algorithm",
           "provider",
-          "publicKeyPem"
+          "publicKeyPem",
+          "publicKeyJwk",
+          "fingerprintSha256",
+          "signatureEncoding",
+          "signedFields"
         ]
       },
       "VerifyConfirmationPayloadDto": {
@@ -2261,10 +2419,15 @@
           "valid": {
             "type": "boolean",
             "example": true
+          },
+          "keyId": {
+            "type": "string",
+            "description": "keyId of the public key used for the check (same as GET /public/keys)"
           }
         },
         "required": [
-          "valid"
+          "valid",
+          "keyId"
         ]
       },
       "AccountDto": {
@@ -2496,6 +2659,11 @@
             "nullable": true,
             "description": "ECDSA P-256 signature (base64) of the confirmation"
           },
+          "signatureKeyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "keyId of the key that made the signature (see GET /public/keys)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -2518,6 +2686,7 @@
           "title",
           "status",
           "signature",
+          "signatureKeyId",
           "createdAt",
           "executedAt"
         ]
@@ -2690,6 +2859,81 @@
           "executedAt"
         ]
       },
+      "ConfirmationVerificationDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "The stored confirmation still matches its signature",
+            "example": true
+          },
+          "checkedWithKeyId": {
+            "type": "string",
+            "description": "keyId of the public key used for the check"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "SIGNATURE_MISMATCH",
+              "SIGNED_WITH_OTHER_KEY"
+            ],
+            "example": null,
+            "description": "Why valid is false: stored data changed after signing, or the transfer was signed with a key that is no longer published"
+          }
+        },
+        "required": [
+          "valid",
+          "checkedWithKeyId",
+          "reason"
+        ]
+      },
+      "TransferConfirmationDto": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmationPayload": {
+            "description": "Signed fields, rebuilt from the stored transfer",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransferConfirmationPayloadDto"
+              }
+            ]
+          },
+          "signature": {
+            "type": "string",
+            "description": "ECDSA P-256 signature, ASN.1 DER, base64"
+          },
+          "signatureKeyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "keyId of the signing key"
+          },
+          "algorithm": {
+            "type": "string",
+            "example": "ECDSA-P256-SHA256"
+          },
+          "signatureEncoding": {
+            "type": "string",
+            "example": "ASN.1 DER, base64"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/ConfirmationVerificationDto"
+          }
+        },
+        "required": [
+          "transferId",
+          "confirmationPayload",
+          "signature",
+          "signatureKeyId",
+          "algorithm",
+          "signatureEncoding",
+          "verification"
+        ]
+      },
       "TransferConfirmedDto": {
         "type": "object",
         "properties": {
@@ -2726,6 +2970,10 @@
             "type": "string",
             "description": "ECDSA P-256 signature (base64) of confirmationPayload; verify with GET /public/keys"
           },
+          "signatureKeyId": {
+            "type": "string",
+            "description": "keyId (RFC 7638 thumbprint) of the HSM key that made the signature; matches GET /public/keys"
+          },
           "confirmationPayload": {
             "$ref": "#/components/schemas/TransferConfirmationPayloadDto"
           }
@@ -2738,6 +2986,7 @@
           "amount",
           "currency",
           "signature",
+          "signatureKeyId",
           "confirmationPayload"
         ]
       },

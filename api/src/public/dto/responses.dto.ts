@@ -95,21 +95,77 @@ export class TermsDto {
   html!: string;
 }
 
+export class PublicKeyJwkDto {
+  @ApiProperty({ enum: ['EC'], example: 'EC' })
+  kty!: string;
+
+  @ApiProperty({ enum: ['P-256'], example: 'P-256' })
+  crv!: string;
+
+  @ApiProperty({
+    description: 'X coordinate, base64url',
+    example: 'ZMqq9Ke2dZyVz5hYHqXUi_xHJ3MPrJXzCjSnNCRlxjc',
+  })
+  x!: string;
+
+  @ApiProperty({
+    description: 'Y coordinate, base64url',
+    example: '5LxF3mExuK0R2LYEsHlNs5nbjRvL7JHOEx8yjCjTZKY',
+  })
+  y!: string;
+
+  @ApiProperty({ description: 'Same as keyId (RFC 7638 thumbprint)' })
+  kid!: string;
+
+  @ApiProperty({ enum: ['sig'], example: 'sig' })
+  use!: string;
+}
+
 export class PublicKeyDto {
-  @ApiProperty({ example: 'sbank-transfer-signing-2026' })
+  @ApiProperty({
+    description:
+      'RFC 7638 JWK thumbprint (SHA-256, base64url) of the signing key; changes when the key is replaced',
+    example: 'fRCPj0QmT4Rh0-1bH2Ny6zP9Vb6w0Z4tq3u9H1pDqYk',
+  })
   keyId!: string;
 
-  @ApiProperty({ example: 'ECDSA_P256_SHA256' })
+  @ApiProperty({ example: 'ECDSA-P256-SHA256' })
   algorithm!: string;
 
   @ApiProperty({
-    example: 'Software-HSM-Fallback',
-    description: 'SoftHSM2-PKCS11 or Software-HSM-Fallback',
+    enum: ['SoftHSM2-PKCS11', 'Software-HSM-Fallback'],
+    example: 'SoftHSM2-PKCS11',
+    description:
+      'Where the private key is kept: PKCS#11 token, or an in-memory key outside the container',
   })
   provider!: string;
 
   @ApiProperty({ description: 'SPKI public key in PEM format' })
   publicKeyPem!: string;
+
+  @ApiProperty({ type: PublicKeyJwkDto, description: 'The same public key as a JWK (RFC 7517)' })
+  publicKeyJwk!: PublicKeyJwkDto;
+
+  @ApiProperty({
+    description:
+      'SHA-256 of the SPKI DER, lowercase hex, for comparing the key over another channel',
+    example: '9f2c4d0b5e8a7f61c3d2b1a0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0',
+  })
+  fingerprintSha256!: string;
+
+  @ApiProperty({
+    example: 'ASN.1 DER, base64',
+    description: 'Encoding of the signature field in transfer confirmations',
+  })
+  signatureEncoding!: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['operationNumber', 'senderIban', 'receiverIban', 'amount', 'currency', 'executedAt'],
+    description:
+      'Signed bytes = JSON.stringify of an object with exactly these confirmation fields, in this order (UTF-8)',
+  })
+  signedFields!: string[];
 }
 
 export class VerifyConfirmationPayloadDto {
@@ -144,6 +200,9 @@ export class VerifyConfirmationRequestDto {
 export class VerifyConfirmationResultDto {
   @ApiProperty({ example: true })
   valid!: boolean;
+
+  @ApiProperty({ description: 'keyId of the public key used for the check (same as GET /public/keys)' })
+  keyId!: string;
 }
 
 export class PartnerTestDto {

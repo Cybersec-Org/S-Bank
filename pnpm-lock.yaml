@@ -261,6 +261,10 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+    optionalDependencies:
+      graphene-pk11:
+        specifier: 2.3.6
+        version: 2.3.6
 
   app:
     dependencies:
@@ -4022,6 +4026,10 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
+  graphene-pk11@2.3.6:
+    resolution: {integrity: sha512-ol9Pf7XDv5UTjh1DPqtmQVZQqUheiXBzQVXQWRCLWq78+brKQB0Kum/s0NGEcsd/5NQQG8MFA2U/KNujEoC1fQ==}
+    engines: {node: '>=18.0.0'}
+
   handlebars@4.7.10:
     resolution: {integrity: sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg==}
     engines: {node: '>=0.4.7'}
@@ -5491,6 +5499,10 @@ packages:
   pirates@4.0.7:
     resolution: {integrity: sha512-TfySrs/5nm8fQJDcBDuUng3VOUKsd7S+zqvbOTiGXHfxX4wK31ard+hoNuvkicM/2YFzlpDgABOevKSsB4G/FA==}
     engines: {node: '>= 6'}
+
+  pkcs11js@2.1.7:
+    resolution: {integrity: sha512-hstUuhkFoISF8BmTVRtaZzbF09WjE39K3gzZzUrI8WtRu4cYl4gakkd06I4Kq36kR/mkwVw2T2y3kHXk6JvuHQ==}
+    engines: {node: '>=18.0.0'}
 
   pkg-dir@4.2.0:
     resolution: {integrity: sha512-HRDzbaKjC+AOWVXxAU/x54COGeIv9eb+6CkDSQoNTt4XyWoIJvuPsXizxu/Fr23EiekbtZwmh1IcIG/l/a10GQ==}
@@ -11231,6 +11243,12 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
+  graphene-pk11@2.3.6:
+    dependencies:
+      pkcs11js: 2.1.7
+      tslib: 2.9.1
+    optional: true
+
   handlebars@4.7.10:
     dependencies:
       minimist: 1.2.8
@@ -13378,6 +13396,9 @@ snapshots:
   picomatch@4.0.7: {}
 
   pirates@4.0.7: {}
+
+  pkcs11js@2.1.7:
+    optional: true
 
   pkg-dir@4.2.0:
     dependencies:

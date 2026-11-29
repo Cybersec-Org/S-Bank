@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Post, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { PublicService } from './public.service.js';
@@ -70,7 +70,14 @@ export class PublicController {
   }
 
   @Get('keys')
-  @ApiOperation({ summary: 'Get bank public key (PEM) for verifying transfer confirmations' })
+  // Public data; a short cache keeps verifiers fast while a replaced key still propagates in minutes.
+  @Header('Cache-Control', 'public, max-age=300')
+  @ApiOperation({
+    summary: 'Get the bank public key for verifying transfer confirmations',
+    description:
+      'The private key never leaves the PKCS#11 token (SoftHSM2). The key is returned as PEM and as JWK, ' +
+      'with its RFC 7638 thumbprint (keyId), SPKI fingerprint and the rules for building the signed bytes.',
+  })
   @ApiOkResponse({ type: PublicKeyDto })
   getPublicKeys() {
     return this.signatureService.getPublicKeyInfo();
@@ -88,6 +95,6 @@ export class PublicController {
       throw new BadRequestException('Both payload and signature are required');
     }
     const valid = this.signatureService.verifyTransferConfirmation(body.payload, body.signature);
-    return { valid };
+    return { valid, keyId: this.signatureService.currentKeyId() };
   }
 }

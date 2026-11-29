@@ -68,6 +68,15 @@ services:
       PARTNER_PROXY_TOKEN: ${PARTNER_PROXY_TOKEN:?Set PARTNER_PROXY_TOKEN in .env}
       PARTNER1_CERT_SHA256: ${PARTNER1_CERT_SHA256:?Set PARTNER1_CERT_SHA256 in .env}
       PARTNER2_CERT_SHA256: ${PARTNER2_CERT_SHA256:?Set PARTNER2_CERT_SHA256 in .env}
+      # Transfer confirmations signed in SoftHSM2 through PKCS#11 (B-28). The token is initialised by
+      # api/docker/softhsm-init.sh; the API generates the non-extractable key in it on first start.
+      PKCS11_MODULE_PATH: /usr/lib/softhsm/libsofthsm2.so
+      PKCS11_TOKEN_LABEL: sbank-signing
+      PKCS11_KEY_LABEL: sbank-transfer-signing-p256
+      PKCS11_PIN: ${PKCS11_PIN:?Set PKCS11_PIN in .env (pnpm secrets:dev)}
+      PKCS11_SO_PIN: ${PKCS11_SO_PIN:?Set PKCS11_SO_PIN in .env (pnpm secrets:dev)}
+    volumes:
+      - softhsm_tokens:/var/lib/softhsm/tokens
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,3 +114,4 @@ services:
 volumes:
   postgres_data:
   keycloak_data:
+  softhsm_tokens:
