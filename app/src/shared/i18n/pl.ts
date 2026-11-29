@@ -49,6 +49,9 @@ export const pl = {
     recipientNotFound:
       'Nie znaleziono rachunku odbiorcy w S-Banku. Przelewy do innych banków nie są jeszcze dostępne.',
     sameAccountTransfer: 'Nie można wysłać przelewu na ten sam rachunek.',
+    currencyMismatch:
+      'Rachunek odbiorcy jest w innej walucie niż rachunek, z którego wysyłasz. Wybierz rachunek w tej samej walucie.',
+    invalidAmount: 'Kwota przelewu musi być większa od zera.',
     network: 'Brak połączenia z serwerem banku. Sprawdź internet i spróbuj ponownie.',
     notImplementedYet: (backlogId: string): string =>
       `Ta funkcja nie jest jeszcze dostępna w trybie z prawdziwym serwerem (zadanie ${backlogId}).`,
@@ -184,7 +187,9 @@ export const pl = {
   },
   terms: {
     title: 'Regulamin',
-    placeholder: 'Regulamin (WebView — B-30)',
+    documentLabel: 'Treść regulaminu S-Bank',
+    versionInfo: (version: string, updatedAt: string): string =>
+      `Wersja ${version} z dnia ${updatedAt}`,
   },
   dashboard: {
     title: 'Pulpit',
@@ -264,12 +269,12 @@ export const pl = {
       `Wykorzystanie limitu dziennego: ${percent} procent`,
     submit: 'Dalej',
     submitting: 'Zapisywanie projektu…',
-    errorRecipientRequired: 'Podaj nazwę odbiorcy.',
+    errorRecipientRequired: 'Podaj nazwę odbiorcy (od 2 do 100 znaków).',
     errorIbanInvalid: 'Numer rachunku jest niepoprawny. Sprawdź cyfry kontrolne.',
     errorAmountInvalid: 'Wpisz kwotę większą od zera, na przykład 150,00.',
     errorAmountExceedsBalance: 'Kwota przekracza dostępne saldo.',
     errorAmountExceedsLimit: 'Kwota przekracza dzisiejszy limit.',
-    errorTitleRequired: 'Podaj tytuł przelewu.',
+    errorTitleRequired: 'Podaj tytuł przelewu (od 2 do 140 znaków).',
     errorAccountBlocked: 'Ten rachunek jest zablokowany.',
     stepUpNoticeTitle: 'Kwota od 1 000 zł.',
     stepUpNoticeBody: 'W następnym kroku potwierdzisz przelew kluczem dostępu.',

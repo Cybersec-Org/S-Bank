@@ -8,6 +8,9 @@ import type { AdminRepository } from '@/features/admin/api/admin.repository';
 import { createHttpAtmsRepository } from '@/features/atms/api/atms.http';
 import { createMockAtmsRepository } from '@/features/atms/api/atms.mock';
 import type { AtmsRepository } from '@/features/atms/api/atms.repository';
+import { createHttpContentRepository } from '@/features/content/api/terms.http';
+import { createMockContentRepository } from '@/features/content/api/terms.mock';
+import type { ContentRepository } from '@/features/content/api/terms.repository';
 import { createDevHttpEmployeeRepository } from '@/features/employee/api/employee.dev-http';
 import { createHttpEmployeeRepository } from '@/features/employee/api/employee.http';
 import { createMockEmployeeRepository } from '@/features/employee/api/employee.mock';
@@ -42,6 +45,8 @@ export interface Repositories {
   readonly accounts: AccountsRepository;
   readonly admin: AdminRepository;
   readonly atms: AtmsRepository;
+  /** Public content: the terms (P-24). */
+  readonly content: ContentRepository;
   readonly employee: EmployeeRepository;
   readonly payments: PaymentsRepository;
   readonly rates: RatesRepository;
@@ -75,6 +80,7 @@ export function createMockRepositories(
     accounts,
     admin: createMockAdminRepository(options),
     atms: createMockAtmsRepository(options),
+    content: createMockContentRepository(options),
     employee: createMockEmployeeRepository(options),
     payments: createMockPaymentsRepository(accounts, options),
     rates: createMockRatesRepository(options),
@@ -93,6 +99,7 @@ export function createHttpRepositories(
     accounts: createHttpAccountsRepository(transport),
     admin: createHttpAdminRepository(transport),
     atms: createHttpAtmsRepository(transport),
+    content: createHttpContentRepository(transport),
     employee: createHttpEmployeeRepository(transport),
     payments: createHttpPaymentsRepository(transport),
     rates: createHttpRatesRepository(transport),

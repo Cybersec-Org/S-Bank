@@ -28,6 +28,8 @@ export const PROBLEM_CODES = [
   'account_blocked',
   'recipient_not_found',
   'same_account_transfer',
+  'currency_mismatch',
+  'invalid_amount',
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
@@ -122,6 +124,8 @@ const CODE_MESSAGES: Readonly<Record<ProblemCode, string>> = {
   account_blocked: pl.errors.accountBlocked,
   recipient_not_found: pl.errors.recipientNotFound,
   same_account_transfer: pl.errors.sameAccountTransfer,
+  currency_mismatch: pl.errors.currencyMismatch,
+  invalid_amount: pl.errors.invalidAmount,
 };
 
 function messageForStatus(status: number): string {

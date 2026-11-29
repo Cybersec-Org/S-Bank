@@ -42,6 +42,13 @@ describe('parseProblem', () => {
     expect(parseProblem({ code: 'RECIPIENT_NOT_FOUND' }, 404).code).toBe('recipient_not_found');
   });
 
+  it('names a currency mismatch and a non-positive amount instead of a bare "invalid data"', () => {
+    const mismatch = parseProblem({ code: 'CURRENCY_MISMATCH', statusCode: 400 }, 400);
+    expect(mismatch.code).toBe('currency_mismatch');
+    expect(describeProblem(mismatch)).toBe(pl.errors.currencyMismatch);
+    expect(parseProblem({ code: 'INVALID_AMOUNT' }, 400).code).toBe('invalid_amount');
+  });
+
   it('ignores a code the app has no message for', () => {
     expect(parseProblem({ code: 'TRANSFER_NOT_FOUND' }, 404).code).toBeUndefined();
   });
