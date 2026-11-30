@@ -22,7 +22,7 @@ import { UpdateStatusDto } from './dto/update-status.dto.js';
 import { CreateRecipientDto, UpdateSystemConfigDto } from './dto/extra.dto.js';
 import { UserAuthGuard } from '../auth/user-auth.guard.js';
 import { Role } from '../auth/interfaces/authenticated-user.interface.js';
-import { AccountDto, TransactionDto, TransferDraftDto, TransferConfirmedDto, TransferCancelledDto, RecipientDto, DeletedDto, PaymentRequestDto, CustomerSummaryDto, CustomerDetailsDto, AuditLogDto, SystemConfigDto } from './dto/responses.dto.js';
+import { AccountDto, TransactionDto, TransferDraftDto, TransferConfirmedDto, TransferConfirmationDto, TransferCancelledDto, RecipientDto, DeletedDto, PaymentRequestDto, CustomerSummaryDto, CustomerDetailsDto, AuditLogDto, SystemConfigDto } from './dto/responses.dto.js';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 
 @ApiTags('Banking API')
@@ -122,6 +122,23 @@ export class AccountsController {
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'TRANSFER_NOT_FOUND' })
   async getTransferDraft(@Param('id') id: string, @Req() req: any) {
     return this.accountsService.getTransferDraft(id, req.user);
+  }
+
+  @Get('transfers/:id/confirmation')
+  @CheckAbilities({ action: Action.Read, subject: 'Account' })
+  @ApiOperation({
+    summary: 'Download the signed confirmation of an executed transfer',
+    description:
+      'Rebuilt from the stored transfer and verified again with the bank public key on every request. ' +
+      'verification.valid=false means the stored data no longer matches the signature (logged as a security incident).',
+  })
+  @ApiOkResponse({ type: TransferConfirmationDto })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: 'TRANSFER_NOT_FOUND (unknown, not executed, or not readable by the caller)',
+  })
+  async getTransferConfirmation(@Param('id') id: string, @Req() req: any) {
+    return this.accountsService.getTransferConfirmation(id, req.user);
   }
 
   @Post('transfers/:id/confirm')

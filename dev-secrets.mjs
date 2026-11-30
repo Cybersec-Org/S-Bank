@@ -9,6 +9,9 @@ const secrets = [
   'POSTGRES_PASSWORD',
   'KEYCLOAK_ADMIN_PASSWORD',
   'PARTNER_PROXY_TOKEN',
+  // SoftHSM2 token with the transfer-confirmation signing key (B-28).
+  'PKCS11_PIN',
+  'PKCS11_SO_PIN',
 ];
 
 function generateSecret() {

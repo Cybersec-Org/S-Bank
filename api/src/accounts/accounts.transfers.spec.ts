@@ -1,4 +1,5 @@
 import { AccountsService } from './accounts.service.js';
+import { SigningUnavailableError } from '../auth/signature.service.js';
 import { Role } from '../auth/interfaces/authenticated-user.interface.js';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface.js';
 import { jest } from '@jest/globals';
@@ -58,6 +59,7 @@ describe('AccountsService transfers', () => {
       operationNumber: 'OP-TEST-1',
       executedAt: new Date('2026-11-24T10:00:00.000Z'),
       signature: 'test-signature',
+      signatureKeyId: 'test-key-id',
     };
 
     tx = {
@@ -124,7 +126,7 @@ describe('AccountsService transfers', () => {
     };
 
     signatureService = {
-      signTransferConfirmation: jest.fn<(...args: any[]) => any>().mockReturnValue('test-signature'),
+      signTransferConfirmation: jest.fn<(...args: any[]) => any>().mockReturnValue({ signature: 'test-signature', keyId: 'test-key-id' }),
     };
 
     service = new AccountsService(
@@ -177,10 +179,50 @@ describe('AccountsService transfers', () => {
           data: expect.objectContaining({
             status: 'COMPLETED',
             signature: 'test-signature',
+            signatureKeyId: 'test-key-id',
           }),
         }),
       );
+      expect(result).toMatchObject({ signatureKeyId: 'test-key-id' });
     });
+    it('should sign exactly the confirmation fields of the executed transfer', async () => {
+      await service.confirmTransfer('transfer-1', user);
+
+      expect(signatureService.signTransferConfirmation).toHaveBeenCalledTimes(1);
+      expect(signatureService.signTransferConfirmation).toHaveBeenCalledWith({
+        operationNumber: expect.stringMatching(/^OP-\d+-\d{4}$/),
+        senderIban: senderAccount.iban,
+        receiverIban: receiverAccount.iban,
+        amount: 100,
+        currency: 'PLN',
+        executedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      });
+    });
+
+    it('should not move money when the HSM cannot sign (503 SIGNING_UNAVAILABLE)', async () => {
+      signatureService.signTransferConfirmation.mockImplementation(() => {
+        throw new SigningUnavailableError('OP-TEST', new Error('CKR_DEVICE_ERROR'));
+      });
+
+      await expect(service.confirmTransfer('transfer-1', user)).rejects.toMatchObject({
+        status: 503,
+        response: { code: 'SIGNING_UNAVAILABLE' },
+      });
+
+      // Signing happens before the balance updates; the thrown error rolls the claim back.
+      expect(tx.account.update).not.toHaveBeenCalled();
+      expect(tx.transaction.update).not.toHaveBeenCalled();
+    });
+
+    it('should not turn unexpected signing errors into 503', async () => {
+      signatureService.signTransferConfirmation.mockImplementation(() => {
+        throw new TypeError('bug');
+      });
+
+      await expect(service.confirmTransfer('transfer-1', user)).rejects.toThrow(TypeError);
+      expect(tx.account.update).not.toHaveBeenCalled();
+    });
+
     it('should reject a transfer that does not exist', async () => {
       tx.transaction.findUnique.mockResolvedValue(null);
 

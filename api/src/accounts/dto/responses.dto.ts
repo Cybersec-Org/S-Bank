@@ -87,6 +87,13 @@ export class TransactionDto {
   })
   signature!: string | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'keyId of the key that made the signature (see GET /public/keys)',
+  })
+  signatureKeyId!: string | null;
+
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 
@@ -177,8 +184,54 @@ export class TransferConfirmedDto {
   })
   signature!: string;
 
+  @ApiProperty({
+    description: 'keyId (RFC 7638 thumbprint) of the HSM key that made the signature; matches GET /public/keys',
+  })
+  signatureKeyId!: string;
+
   @ApiProperty({ type: TransferConfirmationPayloadDto })
   confirmationPayload!: TransferConfirmationPayloadDto;
+}
+
+export class ConfirmationVerificationDto {
+  @ApiProperty({ description: 'The stored confirmation still matches its signature', example: true })
+  valid!: boolean;
+
+  @ApiProperty({ description: 'keyId of the public key used for the check' })
+  checkedWithKeyId!: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: ['SIGNATURE_MISMATCH', 'SIGNED_WITH_OTHER_KEY'],
+    example: null,
+    description:
+      'Why valid is false: stored data changed after signing, or the transfer was signed with a key that is no longer published',
+  })
+  reason!: string | null;
+}
+
+export class TransferConfirmationDto {
+  @ApiProperty({ format: 'uuid' })
+  transferId!: string;
+
+  @ApiProperty({ type: TransferConfirmationPayloadDto, description: 'Signed fields, rebuilt from the stored transfer' })
+  confirmationPayload!: TransferConfirmationPayloadDto;
+
+  @ApiProperty({ description: 'ECDSA P-256 signature, ASN.1 DER, base64' })
+  signature!: string;
+
+  @ApiProperty({ nullable: true, type: String, description: 'keyId of the signing key' })
+  signatureKeyId!: string | null;
+
+  @ApiProperty({ example: 'ECDSA-P256-SHA256' })
+  algorithm!: string;
+
+  @ApiProperty({ example: 'ASN.1 DER, base64' })
+  signatureEncoding!: string;
+
+  @ApiProperty({ type: ConfirmationVerificationDto })
+  verification!: ConfirmationVerificationDto;
 }
 
 export class TransferCancelledDto {

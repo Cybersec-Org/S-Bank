@@ -16,10 +16,12 @@ if (!databaseUrl || new URL(databaseUrl).pathname !== '/sbank_test') {
 
 describe('AccountsService transfer concurrency (PostgreSQL)', () => {
   const prisma = new PrismaService();
+  // Opened in beforeAll: with PKCS11_MODULE_PATH set (API container) it signs in SoftHSM2.
+  const signatureService = new SignatureService();
   const accountsService = new AccountsService(
     prisma,
     new CaslAbilityFactory(),
-    new SignatureService(),
+    signatureService,
   );
 
   const customerIds: string[] = [];
@@ -36,9 +38,11 @@ describe('AccountsService transfer concurrency (PostgreSQL)', () => {
 
   beforeAll(async () => {
     await prisma.$connect();
+    await signatureService.onModuleInit();
   });
 
   afterAll(async () => {
+    signatureService.onModuleDestroy();
     await prisma.$disconnect();
   });
 

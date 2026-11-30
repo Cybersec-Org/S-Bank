@@ -49,6 +49,8 @@ model Transaction {
   title             String
   status            String    @default("DRAFT")
   signature         String?
+  /// keyId (RFC 7638 thumbprint) of the HSM key that made `signature`; see GET /public/keys.
+  signatureKeyId    String?
   createdAt         DateTime  @default(now())
   executedAt        DateTime?
 
