@@ -1,34 +1,39 @@
 import { View } from 'react-native';
 
-import { useIsMockMode } from '@/shared/config/ApiModeProvider';
+import { useApiMode, useIsMockMode } from '@/shared/config/ApiModeProvider';
 import { pl } from '@/shared/i18n/pl';
 
 import { Text } from './Text';
 import { useTheme } from './ThemeProvider';
 
-/** Rendered only in mock mode, so a live build never shows or implies demonstration data. */
+/** Rendered only in mock and hybrid mode, so a live build never shows or implies demonstration data. */
 export function MockBadge() {
   const theme = useTheme();
   const isMock = useIsMockMode();
+  const hybrid = useApiMode() === 'hybrid';
   if (!isMock) {
     return null;
   }
+  const label = hybrid ? pl.common.devApiBadge : pl.common.mockBadge;
+  const hint = hybrid ? pl.common.devApiBadgeHint : pl.common.mockBadgeHint;
   return (
     <View
       accessible
-      accessibilityLabel={pl.common.mockBadge}
-      accessibilityHint={pl.common.mockBadgeHint}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
       style={{
         alignSelf: 'flex-start',
-        backgroundColor: theme.colors.warningSurface,
-        borderColor: theme.colors.warning,
+        backgroundColor: theme.colors.warningBg,
+        borderColor: theme.colors.warningBg,
         borderWidth: theme.layout.borderWidth,
         borderRadius: theme.radii.pill,
         paddingHorizontal: theme.spacing.md,
         paddingVertical: theme.spacing.xs,
       }}
     >
-      <Text variant="caption">{pl.common.mockBadge}</Text>
+      <Text variant="caption" tone="warning">
+        {label}
+      </Text>
     </View>
   );
 }

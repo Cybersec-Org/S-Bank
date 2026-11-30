@@ -12,24 +12,48 @@ const HTTP_UNPROCESSABLE = 422;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR_MIN = 500;
+/** Status of a request that never got an HTTP response (offline, DNS, refused connection). */
+export const HTTP_NO_RESPONSE = 0;
+/** Status used when the server answered 2xx with a body the app cannot read. */
+export const HTTP_BAD_GATEWAY = 502;
 
 /** Problems the app has a specific Polish message for. */
 export const PROBLEM_CODES = [
   'step_up_required',
+  'passkey_required',
   'insufficient_funds',
   'daily_limit_exceeded',
   'invalid_iban',
   'request_expired',
   'account_blocked',
+  'recipient_not_found',
+  'same_account_transfer',
+  'currency_mismatch',
+  'invalid_amount',
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
-/** RFC 9457 problem details as sent by the API. Only these members are read; `detail` is never shown. */
+/**
+ * Error body. Two shapes are understood: RFC 9457 problem details (`type` URI) and the dev API's
+ * `{ code: 'INSUFFICIENT_FUNDS', message }`. Only these members are read; server text is never shown.
+ */
 const problemBodySchema = z.object({
   type: z.string().optional(),
   title: z.string().optional(),
   status: z.number().int().optional(),
+  code: z.string().optional(),
+  statusCode: z.number().int().optional(),
 });
+
+const NEST_CODE_MAP: Readonly<Record<string, ProblemCode>> = {
+  STEP_UP_REQUIRED: 'step_up_required',
+  PASSKEY_REQUIRED: 'passkey_required',
+  INSUFFICIENT_FUNDS: 'insufficient_funds',
+  DAILY_LIMIT_EXCEEDED: 'daily_limit_exceeded',
+  INVALID_IBAN: 'invalid_iban',
+  REQUEST_EXPIRED: 'request_expired',
+  ACCOUNT_BLOCKED: 'account_blocked',
+};
 
 const PROBLEM_TYPE_PREFIX = '/problems/';
 
@@ -73,9 +97,14 @@ export function parseProblem(body: unknown, httpStatus: number): ApiProblem {
   if (!parsed.success) {
     return new ApiProblem({ status: httpStatus });
   }
+  const code =
+    codeFromType(parsed.data.type) ??
+    (parsed.data.code === undefined
+      ? undefined
+      : (NEST_CODE_MAP[parsed.data.code] ?? toKnownCode(parsed.data.code.toLowerCase())));
   return new ApiProblem({
-    status: httpStatus,
-    code: codeFromType(parsed.data.type),
+    status: parsed.data.statusCode ?? parsed.data.status ?? httpStatus,
+    code,
     title: parsed.data.title,
     type: parsed.data.type,
   });
@@ -87,15 +116,22 @@ export function isApiProblem(error: unknown): error is ApiProblem {
 
 const CODE_MESSAGES: Readonly<Record<ProblemCode, string>> = {
   step_up_required: pl.errors.stepUpRequired,
+  passkey_required: pl.errors.passkeyRequired,
   insufficient_funds: pl.errors.insufficientFunds,
   daily_limit_exceeded: pl.errors.dailyLimitExceeded,
   invalid_iban: pl.errors.invalidIban,
   request_expired: pl.errors.requestExpired,
   account_blocked: pl.errors.accountBlocked,
+  recipient_not_found: pl.errors.recipientNotFound,
+  same_account_transfer: pl.errors.sameAccountTransfer,
+  currency_mismatch: pl.errors.currencyMismatch,
+  invalid_amount: pl.errors.invalidAmount,
 };
 
 function messageForStatus(status: number): string {
   switch (status) {
+    case HTTP_NO_RESPONSE:
+      return pl.errors.network;
     case HTTP_BAD_REQUEST:
     case HTTP_UNPROCESSABLE:
       return pl.errors.validation;

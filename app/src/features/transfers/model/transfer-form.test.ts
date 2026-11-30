@@ -50,6 +50,24 @@ describe('validateTransferForm', () => {
     expect(result.draftInput).toBeNull();
   });
 
+  it('applies the API lengths: name 2–100, title 2–140 characters', () => {
+    expect(
+      validateTransferForm(buildInput({ recipientName: 'A', title: 'x' }), ACCOUNT).errors,
+    ).toMatchObject({
+      recipientName: 'recipientRequired',
+      title: 'titleRequired',
+    });
+    expect(
+      validateTransferForm(
+        buildInput({ recipientName: 'A'.repeat(101), title: 'x'.repeat(141) }),
+        ACCOUNT,
+      ).errors,
+    ).toMatchObject({ recipientName: 'recipientRequired', title: 'titleRequired' });
+    expect(
+      validateTransferForm(buildInput({ recipientName: 'Al', title: 'ok' }), ACCOUNT).errors,
+    ).toEqual({});
+  });
+
   it('rejects an IBAN with a wrong checksum', () => {
     const result = validateTransferForm(
       buildInput({ iban: 'PL00123456780000000000000003' }),

@@ -1,11 +1,35 @@
 import {
   convertGroszeToForeignMinorUnits,
+  formatAmountInput,
   formatMoney,
   formatScaledRate,
+  formatSignedMoney,
+  formatWholeMoney,
+  jsonAmountToGrosze,
   parseAmountToGrosze,
 } from './money';
 
 const NBSP = ' ';
+
+describe('jsonAmountToGrosze', () => {
+  it('converts API amounts exactly, without floating-point multiplication', () => {
+    expect(jsonAmountToGrosze(12500)).toBe(1_250_000);
+    expect(jsonAmountToGrosze(1850.5)).toBe(185_050);
+    expect(jsonAmountToGrosze(0.01)).toBe(1);
+    expect(jsonAmountToGrosze(1.1)).toBe(110);
+    // 1.15 * 100 is 114.99999999999999 in floating point; the text-based parser is exact.
+    expect(jsonAmountToGrosze(1.15)).toBe(115);
+    expect(jsonAmountToGrosze(-25.4)).toBe(-2540);
+    expect(jsonAmountToGrosze(0)).toBe(0);
+  });
+
+  it('refuses amounts it cannot represent exactly instead of rounding them', () => {
+    expect(() => jsonAmountToGrosze(10.005)).toThrow(RangeError);
+    expect(() => jsonAmountToGrosze(1e21)).toThrow(RangeError);
+    expect(() => jsonAmountToGrosze(Number.NaN)).toThrow(RangeError);
+    expect(() => jsonAmountToGrosze(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+});
 
 describe('formatMoney', () => {
   it.each([
@@ -14,7 +38,7 @@ describe('formatMoney', () => {
     [1250, `12,50${NBSP}zł`],
     [100_000, `1${NBSP}000,00${NBSP}zł`],
     [123_456_789, `1${NBSP}234${NBSP}567,89${NBSP}zł`],
-    [-1250, `-12,50${NBSP}zł`],
+    [-1250, `\u221212,50${NBSP}zł`],
   ])('formats %i grosze as %s', (grosze, expected) => {
     expect(formatMoney(grosze)).toBe(expected);
   });
@@ -25,6 +49,28 @@ describe('formatMoney', () => {
 
   it('rejects non-integer amounts instead of rounding them silently', () => {
     expect(() => formatMoney(12.5)).toThrow(RangeError);
+  });
+});
+
+describe('formatSignedMoney', () => {
+  it('puts a plus before incoming amounts and the typographic minus before outgoing ones', () => {
+    expect(formatSignedMoney(540_000)).toBe(`+5${NBSP}400,00${NBSP}zł`);
+    expect(formatSignedMoney(-1840)).toBe(`\u221218,40${NBSP}zł`);
+    expect(formatSignedMoney(0)).toBe(`0,00${NBSP}zł`);
+  });
+});
+
+describe('formatWholeMoney', () => {
+  it('drops empty grosze and keeps real ones', () => {
+    expect(formatWholeMoney(500_000)).toBe(`5${NBSP}000${NBSP}zł`);
+    expect(formatWholeMoney(500_050)).toBe(`5${NBSP}000,50${NBSP}zł`);
+  });
+});
+
+describe('formatAmountInput', () => {
+  it('gives the plain decimal-comma form used to pre-fill a field', () => {
+    expect(formatAmountInput(428_015)).toBe('4280,15');
+    expect(formatAmountInput(5)).toBe('0,05');
   });
 });
 

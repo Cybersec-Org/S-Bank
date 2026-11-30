@@ -1,70 +1,58 @@
-# syntax=docker/dockerfile:1
-# S-Bank API image. The build context is the repository root:
-#   docker build -f api/Dockerfile --target runtime -t sbank-api .
-#   docker build -f api/Dockerfile --target migrate -t sbank-api-migrate .
-# Targets: runtime (default, the API) and migrate (one-off `prisma migrate deploy` job in Compose).
-# No secrets are built into any layer: configuration arrives as environment variables at run time.
+FROM node:24-bookworm-slim
 
-# --- base: Node.js plus the pnpm version pinned in the root package.json -------------------------
-FROM node:24.21.0-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS base
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    CHECKPOINT_DISABLE=1 \
-    PRISMA_HIDE_UPDATE_MESSAGE=1
-WORKDIR /repo
-COPY package.json ./
-RUN corepack enable
+# softhsm2: PKCS#11 token holding the transfer-confirmation signing key (B-28).
+# opensc: pkcs11-tool, an independent client used to inspect the token (docs, demo).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates softhsm2 opensc \
+    && rm -rf /var/lib/apt/lists/*
 
-# --- deps: workspace manifests only, so this layer is reused until a dependency changes ----------
-FROM base AS deps
-COPY pnpm-workspace.yaml pnpm-lock.yaml ./
-COPY api/package.json api/package.json
-COPY app/package.json app/package.json
-RUN pnpm install --frozen-lockfile --filter @sbank/api
+# Token directory, owned by the unprivileged user the API runs as. The compose volume `softhsm_tokens`
+# is mounted here and inherits this ownership on first use.
+# Debian's /etc/softhsm is readable only by the `softhsm` group, so our config lives in /opt/softhsm.
+COPY api/docker/softhsm2.conf /opt/softhsm/softhsm2.conf
+ENV SOFTHSM2_CONF=/opt/softhsm/softhsm2.conf
+RUN chmod 644 /opt/softhsm/softhsm2.conf \
+    && mkdir -p /var/lib/softhsm/tokens \
+    && chown -R node:node /var/lib/softhsm \
+    && chmod 700 /var/lib/softhsm/tokens
 
-# --- build: generate the Prisma client, compile, and assemble the deployable packages ------------
-FROM deps AS build
-COPY tsconfig.base.json ./
-COPY api/ api/
-RUN pnpm --filter @sbank/api run build
-# `files` in api/package.json (dist) decides what is copied; --prod leaves out dev dependencies.
-RUN pnpm --filter=@sbank/api --prod deploy /deploy/runtime
-# Same, with dev dependencies, because the prisma CLI is a dev dependency.
-RUN pnpm --filter=@sbank/api deploy /deploy/migrate
+COPY api/docker/softhsm-init.sh /usr/local/bin/softhsm-init.sh
+# Strip CR in case the script was checked out on Windows with core.autocrlf.
+RUN sed -i 's/\r$//' /usr/local/bin/softhsm-init.sh && chmod 755 /usr/local/bin/softhsm-init.sh
 
-# --- migrate: one-off job that applies migrations (and seeds in development) ---------------------
-FROM node:24.21.0-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS migrate
-# The Prisma schema engine links against OpenSSL, which the Alpine Node image does not ship.
-# npm, corepack and yarn ship with the base image but nothing here runs them; they only add
-# vulnerable bundled packages (tar, undici, ...) and a package installer to a container.
-RUN apk add --no-cache openssl \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
-       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
-ENV NODE_ENV=production \
-    CHECKPOINT_DISABLE=1 \
-    PRISMA_HIDE_UPDATE_MESSAGE=1
-WORKDIR /app
-COPY --from=build --chown=node:node /deploy/migrate/ ./
-COPY --from=build --chown=node:node /repo/api/prisma7.config.ts ./
-COPY --from=build --chown=node:node /repo/api/prisma ./prisma
-# prisma7.config.ts imports the shared dotenv loader; seeds import the generated client.
-COPY --from=build --chown=node:node /repo/api/src/config/root-env-file.ts ./src/config/root-env-file.ts
-COPY --from=build --chown=node:node /repo/api/src/generated ./src/generated
-USER node
-HEALTHCHECK NONE
-CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+WORKDIR /workspace
 
-# --- runtime: the API itself ----------------------------------------------------------------------
-FROM node:24.21.0-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS runtime
-# Same reason as in the migrate stage: only `node` is run in this image.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
-    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
-ENV NODE_ENV=production \
-    API_PORT=3000
-WORKDIR /app
-COPY --from=build --chown=node:node /deploy/runtime/ ./
-USER node
+RUN corepack enable && corepack prepare pnpm@12.9.1 --activate
+
+# Workspace manifests and lockfile
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY api/package.json ./api/package.json
+COPY app/package.json ./app/package.json
+
+# Install workspace dependencies. pkcs11js (native binding of graphene-pk11) is compiled with node-gyp,
+# so the C++ toolchain is installed and removed in the same layer to keep it out of the image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && pnpm install --frozen-lockfile \
+    && apt-get purge -y python3 make g++ \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy application source
+COPY . .
+
+# Generate Prisma Client and build API
+RUN pnpm --filter @sbank/api exec prisma generate
+RUN pnpm --filter @sbank/api build
+
+WORKDIR /workspace/api
+
+ENV PORT=3000
+
 EXPOSE 3000
-# busybox wget exits non-zero on any non-2xx answer; /health also checks the database.
-HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
-  CMD wget --quiet --output-document=/dev/null "http://127.0.0.1:${API_PORT}/health" || exit 1
-CMD ["node", "dist/main.js"]
+
+RUN chown -R node:node /workspace
+USER node
+
+ENTRYPOINT ["/usr/local/bin/softhsm-init.sh"]
+CMD ["node", "dist/src/main.js"]

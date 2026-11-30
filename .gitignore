@@ -11,9 +11,8 @@
 *.mobileprovision
 id_rsa*
 id_ed25519*
-infra/secrets/
-infra/softhsm/tokens/
-infra/certs/
+secrets/
+certs/
 
 # --- Dependencies ---------------------------------------------------------
 node_modules/
@@ -47,6 +46,10 @@ zap-*.html
 zap-*.json
 zap-*.md
 
+# --- Local working notes and test evidence (personal, not committed) ------
+docs/pkcs11-raport.md
+docs/pkcs11-screeny/
+
 # --- Logs and OS/editor files ---------------------------------------------
 *.log
 npm-debug.log*
@@ -61,3 +64,4 @@ Thumbs.db
 .claude/settings.local.json
 .claude/agent-memory-local/
 CLAUDE.local.md
+package-lock.json

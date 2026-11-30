@@ -39,7 +39,18 @@ export interface TransferFormResult {
   readonly amountGrosze: number | null;
 }
 
-/** Validates the transfer form with the same rules the API applies (IBAN checksum, amount, limits). */
+const RECIPIENT_NAME_LENGTH = { min: 2, max: 100 } as const;
+const TITLE_LENGTH = { min: 2, max: 140 } as const;
+
+function hasLength(
+  value: string,
+  { min, max }: { readonly min: number; readonly max: number },
+): boolean {
+  const length = value.trim().length;
+  return length >= min && length <= max;
+}
+
+/** Validates the transfer form with the same rules the API applies (IBAN checksum, amount, limits, lengths). */
 export function validateTransferForm(
   input: TransferFormInput,
   account: SourceAccountContext | null,
@@ -48,13 +59,14 @@ export function validateTransferForm(
   const positiveAmount = amountGrosze !== null && amountGrosze > 0 ? amountGrosze : null;
   const errors: Partial<Record<TransferField, TransferFormErrorCode>> = {};
 
-  if (input.recipientName.trim() === '') {
+  // Same lengths as the API (CreateTransactionDto): a shorter value would come back as a bare 400.
+  if (!hasLength(input.recipientName, RECIPIENT_NAME_LENGTH)) {
     errors.recipientName = 'recipientRequired';
   }
   if (!isValidPolishIban(input.iban)) {
     errors.iban = 'ibanInvalid';
   }
-  if (input.title.trim() === '') {
+  if (!hasLength(input.title, TITLE_LENGTH)) {
     errors.title = 'titleRequired';
   }
   if (positiveAmount === null) {

@@ -1,117 +1,3410 @@
 {
-  "components": {
-    "schemas": {
-      "MeResponseDto": {
-        "properties": {
-          "acr": {
-            "description": "Authentication context class of the session: `2` after a passkey login.",
-            "nullable": true,
-            "type": "string"
-          },
-          "roles": {
-            "description": "Roles from the verified token.",
-            "items": { "enum": ["customer", "employee", "admin", "partner"], "type": "string" },
-            "type": "array"
-          },
-          "subject": { "description": "Keycloak subject (`sub`) of the caller.", "type": "string" }
-        },
-        "required": ["subject", "roles", "acr"],
-        "type": "object"
-      },
-      "ProblemDetailsDto": {
-        "properties": {
-          "detail": {
-            "description": "Safe, human-readable explanation. Never internal details.",
-            "type": "string"
-          },
-          "errors": {
-            "description": "Validation failures (400): which request properties were rejected.",
-            "items": { "type": "string" },
-            "type": "array"
-          },
-          "maxAgeSeconds": {
-            "description": "Step-up required (403): maximum age of the authentication, in seconds.",
-            "example": 300,
-            "type": "integer"
-          },
-          "requiredAcr": {
-            "description": "Step-up required (403): authentication context class the token must carry.",
-            "example": "2",
-            "type": "string"
-          },
-          "status": { "description": "HTTP status code.", "example": 403, "type": "integer" },
-          "title": {
-            "description": "Short, fixed summary of the problem type.",
-            "example": "Forbidden",
-            "type": "string"
-          },
-          "traceId": {
-            "description": "Request id (also in the `x-request-id` response header) for support and log lookup.",
-            "example": "3f1c2a4e-8b0d-4d57-9a53-0f5f1f6f8f21",
-            "type": "string"
-          },
-          "type": {
-            "description": "Relative URI identifying the problem type.",
-            "example": "/problems/forbidden",
-            "type": "string"
-          }
-        },
-        "required": ["type", "title", "status", "traceId"],
-        "type": "object"
-      }
-    },
-    "securitySchemes": { "bearer": { "bearerFormat": "JWT", "scheme": "bearer", "type": "http" } }
-  },
-  "info": {
-    "contact": {},
-    "description": "Demonstration banking API. Errors are RFC 9457 problem details.",
-    "title": "S-Bank API",
-    "version": "0.1.0"
-  },
   "openapi": "3.0.0",
   "paths": {
-    "/api/me": {
+    "/health": {
       "get": {
-        "operationId": "getCurrentUser",
+        "operationId": "HealthController_check",
         "parameters": [],
         "responses": {
           "200": {
+            "description": "",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/MeResponseDto" } }
-            },
-            "description": "The verified caller."
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ProblemDetailsDto" }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthDto"
+                }
               }
-            },
-            "description": "Missing, invalid or expired access token."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ProblemDetailsDto" }
-              }
-            },
-            "description": "Role not allowed, or step-up authentication required."
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": { "$ref": "#/components/schemas/ProblemDetailsDto" }
-              }
-            },
-            "description": "Too many requests."
+            }
           }
         },
-        "security": [{ "bearer": [] }],
-        "summary": "Who the API thinks the caller is.",
-        "tags": ["me"]
+        "summary": "Checks server health",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/rates": {
+      "get": {
+        "operationId": "PublicController_getRates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatesDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get current NBP exchange rates table",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/convert": {
+      "get": {
+        "operationId": "PublicController_convertCurrency",
+        "parameters": [
+          {
+            "name": "amount",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "PLN",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "EUR",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount or unsupported currency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Convert amount between any supported currencies",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/atms": {
+      "get": {
+        "operationId": "PublicController_getAtms",
+        "parameters": [
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "description": "Optional city name (e.g. Katowice, Dąbrowa Górnicza, Gliwice, Warszawa, Kraków)",
+            "schema": {
+              "example": "Katowice",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lat",
+            "required": false,
+            "in": "query",
+            "description": "Latitude -90..90, together with lng",
+            "schema": {
+              "example": 50.2599,
+              "type": "string"
+            }
+          },
+          {
+            "name": "lng",
+            "required": false,
+            "in": "query",
+            "description": "Longitude -180..180, together with lat",
+            "schema": {
+              "example": 19.0216,
+              "type": "string"
+            }
+          },
+          {
+            "name": "radius",
+            "required": false,
+            "in": "query",
+            "description": "Search radius in metres around lat/lng, 100..10000 (default 5000)",
+            "schema": {
+              "example": 5000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtmsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid coordinates or radius, or a city together with coordinates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get ATM locations by city, or within a radius of an approximate point (P-23: sent by the app only after location consent, never logged)",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/terms": {
+      "get": {
+        "operationId": "PublicController_getTerms",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get static HTML terms and conditions for secure WebView",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/keys": {
+      "get": {
+        "description": "The private key never leaves the PKCS#11 token (SoftHSM2). The key is returned as PEM and as JWK, with its RFC 7638 thumbprint (keyId), SPKI fingerprint and the rules for building the signed bytes.",
+        "operationId": "PublicController_getPublicKeys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKeyDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get the bank public key for verifying transfer confirmations",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/public/verify-confirmation": {
+      "post": {
+        "operationId": "PublicController_verifyConfirmation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyConfirmationRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyConfirmationResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "payload or signature missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Verify cryptographic signature of a transfer confirmation",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/accounts": {
+      "get": {
+        "operationId": "AccountsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get list of accounts (includes dailyUsed and auto-provisions OIDC demo account)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/accounts/audit-logs": {
+      "get": {
+        "operationId": "AccountsController_getAuditLogs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get security audit logs (Admin only)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/admin/config": {
+      "get": {
+        "operationId": "AccountsController_getSystemConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get global security parameters (Admin only)",
+        "tags": [
+          "Banking API"
+        ]
+      },
+      "patch": {
+        "operationId": "AccountsController_updateSystemConfig",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSystemConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemConfigDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update global step-up threshold and daily limit range (Admin only)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/accounts/{id}": {
+      "get": {
+        "operationId": "AccountsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_FOUND (also for accounts of other customers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get account details with BOLA protection",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/accounts/{id}/transactions": {
+      "get": {
+        "operationId": "AccountsController_getTransactions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed transactions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransactionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get account transaction history",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/accounts/{id}/limit": {
+      "patch": {
+        "operationId": "AccountsController_updateLimit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "LIMIT_OUT_OF_RANGE or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update account daily limit (Employee or Admin only)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/accounts/{id}/status": {
+      "patch": {
+        "operationId": "AccountsController_updateStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Freeze or unfreeze account (Employee/Admin only)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers": {
+      "post": {
+        "operationId": "AccountsController_createTransferDraft",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransactionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDraftDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SAME_ACCOUNT_TRANSFER, CURRENCY_MISMATCH or validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_FOUND or RECIPIENT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INSUFFICIENT_FUNDS or DAILY_LIMIT_EXCEEDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step 1: Create transfer draft and return summary",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers/{id}": {
+      "get": {
+        "operationId": "AccountsController_getTransferDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDraftDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TRANSFER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get transfer draft details with BOLA protection",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers/{id}/confirmation": {
+      "get": {
+        "description": "Rebuilt from the stored transfer and verified again with the bank public key on every request. verification.valid=false means the stored data no longer matches the signature (logged as a security incident).",
+        "operationId": "AccountsController_getTransferConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferConfirmationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TRANSFER_NOT_FOUND (unknown, not executed, or not readable by the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the signed confirmation of an executed transfer",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers/{id}/confirm": {
+      "post": {
+        "operationId": "AccountsController_confirmTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferConfirmedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TRANSFER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INSUFFICIENT_FUNDS or DAILY_LIMIT_EXCEEDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step 2: Confirm, execute and sign transfer",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/transfers/{id}/cancel": {
+      "post": {
+        "operationId": "AccountsController_cancelTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferCancelledDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TRANSFER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step 2 (Alternative): Cancel transfer draft",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/recipients": {
+      "get": {
+        "operationId": "AccountsController_getRecipients",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipientDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get logged-in client saved recipients",
+        "tags": [
+          "Banking API"
+        ]
+      },
+      "post": {
+        "operationId": "AccountsController_createRecipient",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecipientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a new saved recipient",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/recipients/{id}": {
+      "delete": {
+        "operationId": "AccountsController_deleteRecipient",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RECIPIENT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete saved recipient (BOLA 404 protected)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/payment-requests/{id}": {
+      "get": {
+        "operationId": "AccountsController_getPaymentRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRequestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_REQUEST_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get payment request details for QR code or deep link sbank://pay/{id}",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/payment-requests/{id}/pay": {
+      "post": {
+        "operationId": "AccountsController_payPaymentRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferConfirmedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_REQUEST_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INSUFFICIENT_FUNDS or DAILY_LIMIT_EXCEEDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm and pay a QR / deep link payment request",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/customers/me": {
+      "get": {
+        "operationId": "AccountsController_getMyProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDetailsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get logged-in customer profile (for client dashboard)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/customers": {
+      "get": {
+        "operationId": "AccountsController_searchCustomers",
+        "parameters": [
+          {
+            "name": "query",
+            "required": false,
+            "in": "query",
+            "description": "Search by first name, last name, email or customer number",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search customers for employees (GET /customers?query=)",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/customers/{id}": {
+      "get": {
+        "operationId": "AccountsController_getCustomer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDetailsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token, or a CLIENT not linked to a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (FORBIDDEN), staff without Passkey (PASSKEY_REQUIRED) or step-up missing (STEP_UP_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CUSTOMER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get customer details along with accounts and history",
+        "tags": [
+          "Banking API"
+        ]
+      }
+    },
+    "/auth/passkeys": {
+      "get": {
+        "operationId": "PasskeysController_listPasskeys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PasskeyResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PASSKEY_REQUIRED (staff without acr=2, or removing the last staff Passkey)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List registered WebAuthn Passkeys for the authenticated user",
+        "tags": [
+          "Auth Passkeys"
+        ]
+      }
+    },
+    "/auth/passkeys/{id}": {
+      "delete": {
+        "operationId": "PasskeysController_removePasskey",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PASSKEY_REQUIRED (staff without acr=2, or removing the last staff Passkey)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PASSKEY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a registered WebAuthn Passkey belonging to the authenticated user",
+        "tags": [
+          "Auth Passkeys"
+        ]
+      }
+    },
+    "/api/payments/test": {
+      "get": {
+        "operationId": "PartnersController_getPayments",
+        "parameters": [
+          {
+            "name": "x-client-cert-sha256",
+            "in": "header",
+            "description": "Optional mTLS certificate thumbprint (RFC 8705)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-partner-id",
+            "in": "header",
+            "description": "Partner ID (partner1, partner2)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerTestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request did not come through Caddy mTLS or the partner is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Partner lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Test endpoint for partner payments:read permission",
+        "tags": [
+          "Partner mTLS API"
+        ]
+      }
+    },
+    "/api/reports/test": {
+      "get": {
+        "operationId": "PartnersController_getReports",
+        "parameters": [
+          {
+            "name": "x-client-cert-sha256",
+            "in": "header",
+            "description": "Optional mTLS certificate thumbprint (RFC 8705)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-partner-id",
+            "in": "header",
+            "description": "Partner ID (partner1, partner2)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerTestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request did not come through Caddy mTLS or the partner is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Partner lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Test endpoint for partner reports:read permission",
+        "tags": [
+          "Partner mTLS API"
+        ]
+      }
+    },
+    "/api/payment-requests": {
+      "post": {
+        "operationId": "PartnersController_createPaymentRequest",
+        "parameters": [
+          {
+            "name": "x-client-cert-sha256",
+            "in": "header",
+            "description": "Optional mTLS certificate thumbprint (RFC 8705)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-partner-id",
+            "in": "header",
+            "description": "Partner ID (partner1, partner2)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPaymentRequestCreatedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request did not come through Caddy mTLS or the partner is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Partner lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create a payment request for QR code / deep link sbank://pay/{id}",
+        "tags": [
+          "Partner mTLS API"
+        ]
+      }
+    },
+    "/api/payment-requests/{id}": {
+      "get": {
+        "operationId": "PartnersController_getPaymentRequest",
+        "parameters": [
+          {
+            "name": "x-client-cert-sha256",
+            "in": "header",
+            "description": "Optional mTLS certificate thumbprint (RFC 8705)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-partner-id",
+            "in": "header",
+            "description": "Partner ID (partner1, partner2)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRequestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request did not come through Caddy mTLS or the partner is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Partner lacks the required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_REQUEST_NOT_FOUND (also for requests of other partners)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get status of own payment request (BOLA 404 protected between partners)",
+        "tags": [
+          "Partner mTLS API"
+        ]
       }
     }
   },
-  "servers": [{ "url": "/" }],
-  "tags": []
+  "info": {
+    "title": "S-Bank API",
+    "description": "",
+    "version": "0.3.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "HealthDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "timestamp"
+        ]
+      },
+      "ExchangeRateDto": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "example": "Euro"
+          },
+          "code": {
+            "type": "string",
+            "example": "EUR"
+          },
+          "mid": {
+            "type": "number",
+            "example": 4.2645,
+            "description": "NBP table A mid rate in PLN"
+          }
+        },
+        "required": [
+          "currency",
+          "code",
+          "mid"
+        ]
+      },
+      "RatesDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "example": "nbp_api",
+            "description": "nbp_api, cache or stale_cache"
+          },
+          "effectiveDate": {
+            "type": "string",
+            "example": "2026-11-26"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeRateDto"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "effectiveDate",
+          "rates"
+        ]
+      },
+      "ConversionDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "example": 100
+          },
+          "fromCurrency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "toCurrency": {
+            "type": "string",
+            "example": "EUR"
+          },
+          "convertedAmount": {
+            "type": "number",
+            "example": 23.45
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 0.2345
+          },
+          "effectiveDate": {
+            "type": "string",
+            "example": "2026-11-26"
+          }
+        },
+        "required": [
+          "amount",
+          "fromCurrency",
+          "toCurrency",
+          "convertedAmount",
+          "exchangeRate",
+          "effectiveDate"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "STEP_UP_REQUIRED",
+            "description": "Machine-readable error code, e.g. STEP_UP_REQUIRED, PASSKEY_REQUIRED, FORBIDDEN, ACCOUNT_NOT_FOUND, TRANSFER_NOT_FOUND, RECIPIENT_NOT_FOUND, INSUFFICIENT_FUNDS, DAILY_LIMIT_EXCEEDED, ACCOUNT_BLOCKED, CURRENCY_MISMATCH, SAME_ACCOUNT_TRANSFER, LIMIT_OUT_OF_RANGE, PAYMENT_REQUEST_NOT_FOUND, PASSKEY_NOT_FOUND"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Human-readable explanation (a list of messages for validation errors). Not for display."
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 401,
+            "description": "HTTP status (Nest default error format only)"
+          },
+          "error": {
+            "type": "string",
+            "example": "Unauthorized",
+            "description": "HTTP reason phrase (Nest default error format only)"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "AtmDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "atm-ktw-1"
+          },
+          "name": {
+            "type": "string",
+            "example": "S-Bankomat Galeria Katowicka"
+          },
+          "operator": {
+            "type": "string",
+            "example": "S-Bank"
+          },
+          "city": {
+            "type": "string",
+            "example": "Katowice"
+          },
+          "street": {
+            "type": "string",
+            "example": "3 Maja 30"
+          },
+          "lat": {
+            "type": "number",
+            "example": 50.2599
+          },
+          "lng": {
+            "type": "number",
+            "example": 19.0216
+          },
+          "cashAvailable": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "operator",
+          "city",
+          "street",
+          "lat",
+          "lng",
+          "cashAvailable"
+        ]
+      },
+      "AtmsDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "example": "osm_nominatim_api",
+            "description": "sbank_directory, osm_cache, osm_nominatim_api, osm_nominatim_near (search around a point) or fallback"
+          },
+          "city": {
+            "type": "string",
+            "example": "Katowice",
+            "description": "Resolved city, ALL when no city was given, NEAR for a search around a point"
+          },
+          "atms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AtmDto"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "city",
+          "atms"
+        ]
+      },
+      "TermsDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "2026.11"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-11-17"
+          },
+          "html": {
+            "type": "string",
+            "description": "Static HTML document; render in a sandbox without JavaScript"
+          }
+        },
+        "required": [
+          "version",
+          "updatedAt",
+          "html"
+        ]
+      },
+      "PublicKeyJwkDto": {
+        "type": "object",
+        "properties": {
+          "kty": {
+            "type": "string",
+            "enum": [
+              "EC"
+            ],
+            "example": "EC"
+          },
+          "crv": {
+            "type": "string",
+            "enum": [
+              "P-256"
+            ],
+            "example": "P-256"
+          },
+          "x": {
+            "type": "string",
+            "description": "X coordinate, base64url",
+            "example": "ZMqq9Ke2dZyVz5hYHqXUi_xHJ3MPrJXzCjSnNCRlxjc"
+          },
+          "y": {
+            "type": "string",
+            "description": "Y coordinate, base64url",
+            "example": "5LxF3mExuK0R2LYEsHlNs5nbjRvL7JHOEx8yjCjTZKY"
+          },
+          "kid": {
+            "type": "string",
+            "description": "Same as keyId (RFC 7638 thumbprint)"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "sig"
+            ],
+            "example": "sig"
+          }
+        },
+        "required": [
+          "kty",
+          "crv",
+          "x",
+          "y",
+          "kid",
+          "use"
+        ]
+      },
+      "PublicKeyDto": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string",
+            "description": "RFC 7638 JWK thumbprint (SHA-256, base64url) of the signing key; changes when the key is replaced",
+            "example": "fRCPj0QmT4Rh0-1bH2Ny6zP9Vb6w0Z4tq3u9H1pDqYk"
+          },
+          "algorithm": {
+            "type": "string",
+            "example": "ECDSA-P256-SHA256"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "SoftHSM2-PKCS11",
+              "Software-HSM-Fallback"
+            ],
+            "example": "SoftHSM2-PKCS11",
+            "description": "Where the private key is kept: PKCS#11 token, or an in-memory key outside the container"
+          },
+          "publicKeyPem": {
+            "type": "string",
+            "description": "SPKI public key in PEM format"
+          },
+          "publicKeyJwk": {
+            "description": "The same public key as a JWK (RFC 7517)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicKeyJwkDto"
+              }
+            ]
+          },
+          "fingerprintSha256": {
+            "type": "string",
+            "description": "SHA-256 of the SPKI DER, lowercase hex, for comparing the key over another channel",
+            "example": "9f2c4d0b5e8a7f61c3d2b1a0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0"
+          },
+          "signatureEncoding": {
+            "type": "string",
+            "example": "ASN.1 DER, base64",
+            "description": "Encoding of the signature field in transfer confirmations"
+          },
+          "signedFields": {
+            "example": [
+              "operationNumber",
+              "senderIban",
+              "receiverIban",
+              "amount",
+              "currency",
+              "executedAt"
+            ],
+            "description": "Signed bytes = JSON.stringify of an object with exactly these confirmation fields, in this order (UTF-8)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "keyId",
+          "algorithm",
+          "provider",
+          "publicKeyPem",
+          "publicKeyJwk",
+          "fingerprintSha256",
+          "signatureEncoding",
+          "signedFields"
+        ]
+      },
+      "VerifyConfirmationPayloadDto": {
+        "type": "object",
+        "properties": {
+          "operationNumber": {
+            "type": "string",
+            "example": "OP-1795725463000-1234"
+          },
+          "senderIban": {
+            "type": "string",
+            "example": "PL11102010260000140202736451"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "amount": {
+            "type": "number",
+            "example": 1250
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "operationNumber",
+          "senderIban",
+          "receiverIban",
+          "amount",
+          "currency",
+          "executedAt"
+        ]
+      },
+      "VerifyConfirmationRequestDto": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/VerifyConfirmationPayloadDto"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Base64 signature from the transfer confirmation"
+          }
+        },
+        "required": [
+          "payload",
+          "signature"
+        ]
+      },
+      "VerifyConfirmationResultDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "example": true
+          },
+          "keyId": {
+            "type": "string",
+            "description": "keyId of the public key used for the check (same as GET /public/keys)"
+          }
+        },
+        "required": [
+          "valid",
+          "keyId"
+        ]
+      },
+      "AccountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "acc-1"
+          },
+          "iban": {
+            "type": "string",
+            "example": "PL11102010260000140202736451"
+          },
+          "ownerId": {
+            "type": "string",
+            "example": "client-1",
+            "description": "Customer id of the owner"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "balance": {
+            "type": "number",
+            "example": 12500,
+            "description": "Balance in the account currency"
+          },
+          "dailyLimit": {
+            "type": "number",
+            "example": 5000,
+            "description": "Daily outgoing limit"
+          },
+          "dailyUsed": {
+            "type": "number",
+            "example": 150.5,
+            "description": "Sum of completed outgoing transfers since local midnight"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "FROZEN",
+              "CLOSED"
+            ],
+            "example": "ACTIVE"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ownerFirstName": {
+            "type": "string",
+            "example": "Jan",
+            "description": "Present when the owner was loaded with the account"
+          },
+          "ownerLastName": {
+            "type": "string",
+            "example": "Kowalski",
+            "description": "Present when the owner was loaded with the account"
+          }
+        },
+        "required": [
+          "id",
+          "iban",
+          "ownerId",
+          "currency",
+          "balance",
+          "dailyLimit",
+          "dailyUsed",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AuditLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "example": "emp-1"
+          },
+          "userRole": {
+            "type": "string",
+            "example": "EMPLOYEE"
+          },
+          "action": {
+            "type": "string",
+            "example": "EMPLOYEE_CUSTOMER_VIEW"
+          },
+          "resourceId": {
+            "type": "string",
+            "nullable": true,
+            "example": "client-1"
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true,
+            "example": "127.0.0.1"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Employee viewed customer profile"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "userRole",
+          "action",
+          "resourceId",
+          "ipAddress",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "SystemConfigDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "global"
+          },
+          "stepUpThreshold": {
+            "type": "number",
+            "example": 1000,
+            "description": "Transfers of this amount or more need a Passkey step-up"
+          },
+          "minDailyLimit": {
+            "type": "number",
+            "example": 100
+          },
+          "maxDailyLimit": {
+            "type": "number",
+            "example": 50000
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "stepUpThreshold",
+          "minDailyLimit",
+          "maxDailyLimit",
+          "updatedAt"
+        ]
+      },
+      "UpdateSystemConfigDto": {
+        "type": "object",
+        "properties": {
+          "stepUpThreshold": {
+            "type": "number",
+            "example": 1000,
+            "description": "Minimum transfer amount requiring Passkey step-up (PLN)"
+          },
+          "minDailyLimit": {
+            "type": "number",
+            "example": 100,
+            "description": "Minimum allowed daily limit (PLN)"
+          },
+          "maxDailyLimit": {
+            "type": "number",
+            "example": 50000,
+            "description": "Maximum allowed daily limit (PLN)"
+          }
+        }
+      },
+      "TransactionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "OP-1795725463000-1234"
+          },
+          "senderAccountId": {
+            "type": "string",
+            "example": "acc-1"
+          },
+          "receiverAccountId": {
+            "type": "string",
+            "nullable": true,
+            "example": "acc-3"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Anna Nowak"
+          },
+          "amount": {
+            "type": "number",
+            "example": 150.5
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "title": {
+            "type": "string",
+            "example": "Czynsz"
+          },
+          "status": {
+            "type": "string",
+            "example": "COMPLETED",
+            "description": "DRAFT, PROCESSING, COMPLETED or CANCELLED"
+          },
+          "signature": {
+            "type": "string",
+            "nullable": true,
+            "description": "ECDSA P-256 signature (base64) of the confirmation"
+          },
+          "signatureKeyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "keyId of the key that made the signature (see GET /public/keys)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "executedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "operationNumber",
+          "senderAccountId",
+          "receiverAccountId",
+          "receiverIban",
+          "receiverName",
+          "amount",
+          "currency",
+          "title",
+          "status",
+          "signature",
+          "signatureKeyId",
+          "createdAt",
+          "executedAt"
+        ]
+      },
+      "UpdateLimitDto": {
+        "type": "object",
+        "properties": {
+          "newLimit": {
+            "type": "number",
+            "example": 5000,
+            "description": "New daily limit in allowed range (100 - 50 000 PLN)"
+          }
+        },
+        "required": [
+          "newLimit"
+        ]
+      },
+      "UpdateStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "FROZEN",
+            "enum": [
+              "ACTIVE",
+              "FROZEN",
+              "CLOSED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CreateTransactionDto": {
+        "type": "object",
+        "properties": {
+          "senderAccountId": {
+            "type": "string",
+            "example": "uuid-sender-account",
+            "description": "Sender Account ID (optional, defaults to primary PLN account)"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451",
+            "description": "Receiver IBAN (PL + 26 digits)"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Anna Nowak",
+            "description": "Receiver Name"
+          },
+          "amount": {
+            "type": "number",
+            "example": 150.5,
+            "description": "Amount to transfer (max 2 decimal places)"
+          },
+          "title": {
+            "type": "string",
+            "example": "Dinner payment",
+            "description": "Transaction title"
+          }
+        },
+        "required": [
+          "receiverIban",
+          "receiverName",
+          "amount",
+          "title"
+        ]
+      },
+      "TransferDraftDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT"
+            ],
+            "example": "DRAFT"
+          },
+          "senderAccountId": {
+            "type": "string",
+            "example": "acc-1"
+          },
+          "senderIban": {
+            "type": "string",
+            "example": "PL11102010260000140202736451"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Anna Nowak"
+          },
+          "amount": {
+            "type": "number",
+            "example": 1250
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "title": {
+            "type": "string",
+            "example": "Czynsz"
+          },
+          "requiresStepUp": {
+            "type": "boolean",
+            "description": "true when the amount reaches the step-up threshold (Passkey, acr=2, fresh auth_time)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "senderAccountId",
+          "senderIban",
+          "receiverIban",
+          "receiverName",
+          "amount",
+          "currency",
+          "title",
+          "requiresStepUp",
+          "createdAt"
+        ]
+      },
+      "TransferConfirmationPayloadDto": {
+        "type": "object",
+        "properties": {
+          "operationNumber": {
+            "type": "string",
+            "example": "OP-1795725463000-1234"
+          },
+          "senderIban": {
+            "type": "string",
+            "example": "PL11102010260000140202736451"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "amount": {
+            "type": "number",
+            "example": 1250
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "operationNumber",
+          "senderIban",
+          "receiverIban",
+          "amount",
+          "currency",
+          "executedAt"
+        ]
+      },
+      "ConfirmationVerificationDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "The stored confirmation still matches its signature",
+            "example": true
+          },
+          "checkedWithKeyId": {
+            "type": "string",
+            "description": "keyId of the public key used for the check"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "SIGNATURE_MISMATCH",
+              "SIGNED_WITH_OTHER_KEY"
+            ],
+            "example": null,
+            "description": "Why valid is false: stored data changed after signing, or the transfer was signed with a key that is no longer published"
+          }
+        },
+        "required": [
+          "valid",
+          "checkedWithKeyId",
+          "reason"
+        ]
+      },
+      "TransferConfirmationDto": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmationPayload": {
+            "description": "Signed fields, rebuilt from the stored transfer",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransferConfirmationPayloadDto"
+              }
+            ]
+          },
+          "signature": {
+            "type": "string",
+            "description": "ECDSA P-256 signature, ASN.1 DER, base64"
+          },
+          "signatureKeyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "keyId of the signing key"
+          },
+          "algorithm": {
+            "type": "string",
+            "example": "ECDSA-P256-SHA256"
+          },
+          "signatureEncoding": {
+            "type": "string",
+            "example": "ASN.1 DER, base64"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/ConfirmationVerificationDto"
+          }
+        },
+        "required": [
+          "transferId",
+          "confirmationPayload",
+          "signature",
+          "signatureKeyId",
+          "algorithm",
+          "signatureEncoding",
+          "verification"
+        ]
+      },
+      "TransferConfirmedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "COMPLETED"
+            ],
+            "example": "COMPLETED"
+          },
+          "operationNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "OP-1795725463000-1234"
+          },
+          "executedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "amount": {
+            "type": "number",
+            "example": 1250
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "signature": {
+            "type": "string",
+            "description": "ECDSA P-256 signature (base64) of confirmationPayload; verify with GET /public/keys"
+          },
+          "signatureKeyId": {
+            "type": "string",
+            "description": "keyId (RFC 7638 thumbprint) of the HSM key that made the signature; matches GET /public/keys"
+          },
+          "confirmationPayload": {
+            "$ref": "#/components/schemas/TransferConfirmationPayloadDto"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "operationNumber",
+          "executedAt",
+          "amount",
+          "currency",
+          "signature",
+          "signatureKeyId",
+          "confirmationPayload"
+        ]
+      },
+      "TransferCancelledDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CANCELLED"
+            ],
+            "example": "CANCELLED"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "RecipientDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "example": "client-1"
+          },
+          "name": {
+            "type": "string",
+            "example": "Anna Nowak (Czynsz)"
+          },
+          "iban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "name",
+          "iban",
+          "createdAt"
+        ]
+      },
+      "CreateRecipientDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Anna Nowak (Czynsz)",
+            "description": "Saved recipient display name"
+          },
+          "iban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451",
+            "description": "Recipient Polish IBAN"
+          }
+        },
+        "required": [
+          "name",
+          "iban"
+        ]
+      },
+      "DeletedDto": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "example": true
+          },
+          "id": {
+            "type": "string",
+            "example": "6f1c…"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ]
+      },
+      "PaymentRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partnerId": {
+            "type": "string",
+            "example": "partner1"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Sklep Partner Sp. z o.o."
+          },
+          "amount": {
+            "type": "number",
+            "example": 149.99
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "title": {
+            "type": "string",
+            "example": "Zamówienie #1024"
+          },
+          "status": {
+            "type": "string",
+            "example": "PENDING",
+            "description": "PENDING, PROCESSING or PAID"
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction id once paid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "partnerId",
+          "receiverIban",
+          "receiverName",
+          "amount",
+          "currency",
+          "title",
+          "status",
+          "transactionId",
+          "createdAt",
+          "paidAt"
+        ]
+      },
+      "CustomerDetailsDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "client-1"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Jan"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Kowalski"
+          },
+          "email": {
+            "type": "string",
+            "example": "jan.kowalski@example.com"
+          },
+          "customerNumber": {
+            "type": "string",
+            "example": "CUST-1001"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDto"
+            }
+          },
+          "transactions": {
+            "description": "Completed transactions of all customer accounts, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "email",
+          "customerNumber",
+          "accounts",
+          "transactions"
+        ]
+      },
+      "CustomerSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "client-1"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Jan"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Kowalski"
+          },
+          "email": {
+            "type": "string",
+            "example": "jan.kowalski@example.com"
+          },
+          "customerNumber": {
+            "type": "string",
+            "example": "CUST-1001"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "email",
+          "customerNumber",
+          "accounts"
+        ]
+      },
+      "PasskeyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Keycloak credential id"
+          },
+          "label": {
+            "type": "string",
+            "example": "Klucz dostępu (Passkey)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "createdAt"
+        ]
+      },
+      "PartnerTestDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Payments endpoint accessible"
+          },
+          "partner": {
+            "type": "string",
+            "example": "partner1"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "CreatePaymentRequestDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "example": 149.99,
+            "description": "Requested payment amount"
+          },
+          "title": {
+            "type": "string",
+            "example": "Zamówienie #1024 w sklepie Partner",
+            "description": "Payment title"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Sklep Partner Sp. z o.o."
+          }
+        },
+        "required": [
+          "amount",
+          "title"
+        ]
+      },
+      "PartnerPaymentRequestCreatedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partnerId": {
+            "type": "string",
+            "example": "partner1"
+          },
+          "receiverIban": {
+            "type": "string",
+            "example": "PL99102010260000140202736451"
+          },
+          "receiverName": {
+            "type": "string",
+            "example": "Sklep Partner Sp. z o.o."
+          },
+          "amount": {
+            "type": "number",
+            "example": 149.99
+          },
+          "currency": {
+            "type": "string",
+            "example": "PLN"
+          },
+          "title": {
+            "type": "string",
+            "example": "Zamówienie #1024"
+          },
+          "status": {
+            "type": "string",
+            "example": "PENDING",
+            "description": "PENDING, PROCESSING or PAID"
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction id once paid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "deepLink": {
+            "type": "string",
+            "example": "sbank://pay/6f1c…",
+            "description": "Deep link carrying only the request id"
+          }
+        },
+        "required": [
+          "id",
+          "partnerId",
+          "receiverIban",
+          "receiverName",
+          "amount",
+          "currency",
+          "title",
+          "status",
+          "transactionId",
+          "createdAt",
+          "paidAt",
+          "deepLink"
+        ]
+      }
+    }
+  }
 }
