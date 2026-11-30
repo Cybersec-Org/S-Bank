@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   UnprocessableEntityException,
   BadRequestException,
+  ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,7 +20,12 @@ import {
   CreatePaymentRequestDto,
   UpdateSystemConfigDto,
 } from './dto/extra.dto.js';
-import { SignatureService } from '../auth/signature.service.js';
+import {
+  SignatureService,
+  SigningUnavailableError,
+  buildConfirmationPayload,
+  type SignedConfirmation,
+} from '../auth/signature.service.js';
 import type { Prisma } from '@prisma/client';
 
 const STEP_UP_MAX_AGE_SECONDS = 300;
@@ -267,7 +273,6 @@ private async createTransferDraftInTransaction(
     });
   }
 
-    const config = await this.getSystemConfig();
   if (senderAccount.status !== 'ACTIVE') {
     throw new ForbiddenException({
       code: 'ACCOUNT_BLOCKED',
@@ -287,19 +292,6 @@ private async createTransferDraftInTransaction(
   });
 
   const stepUpThreshold = Number(cfg.stepUpThreshold);
-
-  if (Number(dto.amount) >= stepUpThreshold && user.acr !== '2') {
-    await this.logSecurityIncident(
-      user,
-      'STEP_UP_REQUIRED',
-      senderAccount.id,
-      `Transfer of ${dto.amount} PLN requires Passkey step-up authentication (acr=2, threshold=${stepUpThreshold})`,
-    );
-    throw new ForbiddenException({
-      code: 'STEP_UP_REQUIRED',
-      message: `Transfers of ${stepUpThreshold} PLN or more require Passkey step-up confirmation (acr=2).`,
-    });
-  }
 
   const ability = this.caslAbilityFactory.createForUser(user);
   const subject = CaslAbilityFactory.toAccountSubject(senderAccount);
@@ -342,48 +334,6 @@ private async createTransferDraftInTransaction(
     });
   }
 
-    return {
-      id: draft.id,
-      status: draft.status,
-      senderAccountId: draft.senderAccountId,
-      senderIban: senderAccount.iban,
-      receiverIban: draft.receiverIban,
-      receiverName: draft.receiverName,
-      amount: Number(draft.amount),
-      currency: draft.currency,
-      title: draft.title,
-      requiresStepUp: Number(draft.amount) >= config.stepUpThreshold,
-      createdAt: draft.createdAt,
-    };
-  }
-
-  async getTransferDraft(transferId: string, user: AuthenticatedUser) {
-    const draft = await this.prisma.transaction.findUnique({
-      where: { id: transferId },
-      include: { senderAccount: true },
-    });
-
-    if (!draft || draft.status !== 'DRAFT' || draft.senderAccount.ownerId !== user.id) {
-      throw new NotFoundException({
-        code: 'TRANSFER_NOT_FOUND',
-        message: 'Transfer draft not found or already processed',
-      });
-    }
-
-    const config = await this.getSystemConfig();
-    return {
-      id: draft.id,
-      status: draft.status,
-      senderAccountId: draft.senderAccountId,
-      senderIban: draft.senderAccount.iban,
-      receiverIban: draft.receiverIban,
-      receiverName: draft.receiverName,
-      amount: Number(draft.amount),
-      currency: draft.currency,
-      title: draft.title,
-      requiresStepUp: Number(draft.amount) >= config.stepUpThreshold,
-      createdAt: draft.createdAt,
-    };
   if (Number(senderAccount.balance) < dto.amount) {
     throw new UnprocessableEntityException({
       code: 'INSUFFICIENT_FUNDS',
@@ -423,11 +373,40 @@ private async createTransferDraftInTransaction(
     amount: Number(draft.amount),
     currency: draft.currency,
     title: draft.title,
+    requiresStepUp: Number(draft.amount) >= stepUpThreshold,
     createdAt: draft.createdAt,
   };
-} 
+}
 
-  
+async getTransferDraft(transferId: string, user: AuthenticatedUser) {
+  const draft = await this.prisma.transaction.findUnique({
+    where: { id: transferId },
+    include: { senderAccount: true },
+  });
+
+  if (!draft || draft.status !== 'DRAFT' || draft.senderAccount.ownerId !== user.id) {
+    throw new NotFoundException({
+      code: 'TRANSFER_NOT_FOUND',
+      message: 'Transfer draft not found or already processed',
+    });
+  }
+
+  const config = await this.getSystemConfig();
+  return {
+    id: draft.id,
+    status: draft.status,
+    senderAccountId: draft.senderAccountId,
+    senderIban: draft.senderAccount.iban,
+    receiverIban: draft.receiverIban,
+    receiverName: draft.receiverName,
+    amount: Number(draft.amount),
+    currency: draft.currency,
+    title: draft.title,
+    requiresStepUp: Number(draft.amount) >= config.stepUpThreshold,
+    createdAt: draft.createdAt,
+  };
+}
+
 async confirmTransfer(transferId: string, user: AuthenticatedUser) {
   return this.prisma.$transaction(async (tx) => {
     return this.confirmTransferInTransaction(tx, transferId, user);
@@ -478,20 +457,32 @@ private async confirmTransferInTransaction(
     });
   }
 
-  const config = await this.getSystemConfig();
+  const cfg = await tx.systemConfig.upsert({
+    where: { id: 'global' },
+    update: {},
+    create: {
+      id: 'global',
+      stepUpThreshold: 1000.0,
+      minDailyLimit: 100.0,
+      maxDailyLimit: 50000.0,
+    },
+  });
+
+  const stepUpThreshold = Number(cfg.stepUpThreshold);
+  // Fail closed (A2): a token without `auth_time` cannot prove a recent Passkey step-up.
   const isStepUpFresh =
-    user.authTime === undefined ||
+    user.authTime !== undefined &&
     Math.floor(Date.now() / 1000) - user.authTime <= STEP_UP_MAX_AGE_SECONDS;
 
   if (
-    Number(initialDraft.amount) >= config.stepUpThreshold &&
+    Number(draft.amount) >= stepUpThreshold &&
     (user.acr !== '2' || !isStepUpFresh)
   ) {
     await this.logSecurityIncident(
       user,
       'STEP_UP_REQUIRED',
       draft.senderAccount.id,
-      `Transfer of ${draft.amount} PLN requires Passkey step-up authentication (acr=2)`,
+      `Transfer of ${draft.amount} PLN requires fresh Passkey step-up authentication (acr=2)`,
     );
 
     throw new ForbiddenException({
@@ -588,17 +579,30 @@ private async confirmTransferInTransaction(
   const operationNumber = `OP-${Date.now()}-${randomInt(1000, 10000)}`;
   const executedAt = new Date();
 
-  const confirmationPayload = {
+  // Built with the same helper that rebuilds it from the stored row later (getTransferConfirmation).
+  const confirmationPayload = buildConfirmationPayload({
     operationNumber,
     senderIban: senderAccount.iban,
     receiverIban: draft.receiverIban,
     amount,
     currency: draft.currency,
-    executedAt: executedAt.toISOString(),
-  };
+    executedAt,
+  });
 
-  const signature =
-    this.signatureService.signTransferConfirmation(confirmationPayload);
+  // Signed in the HSM (PKCS#11 session) and checked with the public key before any balance changes.
+  // If either fails, the exception rolls the whole transaction back: the transfer stays a DRAFT and no
+  // money moves without a valid confirmation (B-28, FR-11).
+  let signed: SignedConfirmation;
+  try {
+    signed = this.signatureService.signTransferConfirmation(confirmationPayload);
+  } catch (error) {
+    if (!(error instanceof SigningUnavailableError)) throw error;
+    this.logger.error(`Transfer ${transferId} not executed: ${error.message}`);
+    throw new ServiceUnavailableException({
+      code: 'SIGNING_UNAVAILABLE',
+      message: 'The transfer confirmation could not be signed, so the transfer was not executed. Try again later.',
+    });
+  }
 
   await tx.account.update({
     where: { id: senderId },
@@ -616,7 +620,10 @@ private async confirmTransferInTransaction(
       status: 'COMPLETED',
       operationNumber,
       executedAt,
-      signature,
+      // The signature and the key that made it are stored with the transfer, so the confirmation can be
+      // downloaded and verified at any later time (GET /transfers/:id/confirmation).
+      signature: signed.signature,
+      signatureKeyId: signed.keyId,
     },
   });
 
@@ -627,8 +634,103 @@ private async confirmTransferInTransaction(
     executedAt: completed.executedAt,
     amount: Number(completed.amount),
     currency: completed.currency,
-    signature: completed.signature ?? signature,
+    signature: completed.signature ?? signed.signature,
+    signatureKeyId: completed.signatureKeyId ?? signed.keyId,
     confirmationPayload,
+  };
+}
+
+/**
+ * Signed confirmation of an executed transfer, rebuilt from the stored row (FR-11). Available to whoever
+ * may read the sender account (its owner; staff read-only, logged). The signature is verified again on
+ * every read, so a row changed in the database after execution is reported as invalid and logged as a
+ * security incident. Unknown, unexecuted and foreign transfers all return the same 404.
+ */
+async getTransferConfirmation(transferId: string, user: AuthenticatedUser) {
+  const transfer = await this.prisma.transaction.findUnique({
+    where: { id: transferId },
+    include: { senderAccount: true },
+  });
+
+  const notFound = () =>
+    new NotFoundException({
+      code: 'TRANSFER_NOT_FOUND',
+      message: 'Executed transfer not found',
+    });
+
+  if (!transfer) throw notFound();
+
+  const ability = this.caslAbilityFactory.createForUser(user);
+  if (!ability.can(Action.Read, CaslAbilityFactory.toAccountSubject(transfer.senderAccount))) {
+    await this.logSecurityIncident(
+      user,
+      'BOLA_CONFIRMATION_READ_ATTEMPT',
+      transferId,
+      'Unauthorized attempt to read a transfer confirmation',
+    );
+    throw notFound();
+  }
+
+  if (
+    transfer.status !== 'COMPLETED' ||
+    !transfer.operationNumber ||
+    !transfer.executedAt ||
+    !transfer.signature
+  ) {
+    throw notFound();
+  }
+
+  if (user.role === Role.EMPLOYEE) {
+    await this.logSecurityIncident(
+      user,
+      'EMPLOYEE_CONFIRMATION_VIEW',
+      transferId,
+      'Employee viewed a transfer confirmation',
+    );
+  }
+
+  const confirmationPayload = buildConfirmationPayload({
+    operationNumber: transfer.operationNumber,
+    senderIban: transfer.senderAccount.iban,
+    receiverIban: transfer.receiverIban,
+    amount: transfer.amount,
+    currency: transfer.currency,
+    executedAt: transfer.executedAt,
+  });
+
+  const keyId = this.signatureService.currentKeyId();
+  const signatureMatches = this.signatureService.verifyTransferConfirmation(
+    confirmationPayload,
+    transfer.signature,
+  );
+  const signedWithCurrentKey = transfer.signatureKeyId === null || transfer.signatureKeyId === keyId;
+  const reason = !signedWithCurrentKey
+    ? 'SIGNED_WITH_OTHER_KEY'
+    : !signatureMatches
+      ? 'SIGNATURE_MISMATCH'
+      : null;
+
+  if (reason === 'SIGNATURE_MISMATCH') {
+    await this.logSecurityIncident(
+      user,
+      'CONFIRMATION_INTEGRITY_FAILURE',
+      transferId,
+      'Stored transfer data no longer matches its signature',
+    );
+  }
+
+  return {
+    transferId: transfer.id,
+    confirmationPayload,
+    signature: transfer.signature,
+    signatureKeyId: transfer.signatureKeyId,
+    algorithm: 'ECDSA-P256-SHA256',
+    signatureEncoding: 'ASN.1 DER, base64',
+    verification: {
+      valid: reason === null,
+      checkedWithKeyId: keyId,
+      reason,
+    },
   };
 }
 

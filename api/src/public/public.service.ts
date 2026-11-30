@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { MAX_NEAR_RADIUS_METERS, NEAR_CITY } from './atms-query.js';
 
 export interface ExchangeRate {
   currency: string;
@@ -33,6 +34,21 @@ const CURRENCY_NAMES_EN: Record<string, string> = {
   HUF: 'Hungarian Forint',
   UAH: 'Ukrainian Hryvnia',
 };
+
+const MAX_NEAR_RESULTS = 40;
+const MAX_ATM_CACHE_ENTRIES = 500;
+const METERS_PER_DEGREE_LATITUDE = 111_320;
+
+interface NominatimPlace {
+  place_id: number;
+  lat: string;
+  lon: string;
+  name?: string;
+  category?: string;
+  type?: string;
+  address?: Record<string, string>;
+  extratags?: Record<string, string>;
+}
 
 // Bezpieczna biała lista Bounding Boxów (south, west, north, east) dla miast w Polsce
 const CITY_BBOX: Record<string, { label: string; bbox: [number, number, number, number] }> = {
@@ -235,7 +251,7 @@ async getAtms(cityQuery?: string): Promise<{ source: string; city: string; atms:
           });
 
         if (mapped.length > 0) {
-          this.atmCache.set(normalizedKey, { fetchedAt: now, data: mapped });
+          this.rememberAtms(normalizedKey, now, mapped);
           return {
             source: 'osm_nominatim_api',
             city: cityLabel,
@@ -255,6 +271,100 @@ async getAtms(cityQuery?: string): Promise<{ source: string; city: string; atms:
       city: cityLabel,
       atms: cityFallback.length > 0 ? cityFallback : FALLBACK_ATMS,
     };
+  }
+
+  /**
+   * P-23: ATMs around a point, from OpenStreetMap Nominatim limited to a box of ±`radiusMeters` (public Overpass took
+   * over 30 s, Nominatim answers in about a second). The point is the client's approximate location, sent only after
+   * consent: it is never logged, and kept only as a rounded (~110 m) key of the in-memory cache. With nothing in the
+   * box the search widens once to the maximum radius; on failure the S-Bank directory.
+   */
+  async getAtmsNear(
+    lat: number,
+    lng: number,
+    radiusMeters: number,
+  ): Promise<{ source: string; city: string; atms: AtmLocation[] }> {
+    const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}:${radiusMeters}`;
+    const now = Date.now();
+    const cached = this.atmCache.get(key);
+    if (cached && now - cached.fetchedAt < this.CACHE_TTL) {
+      return { source: 'osm_cache', city: NEAR_CITY, atms: cached.data };
+    }
+
+    try {
+      this.logger.log('Fetching ATMs near a point from OpenStreetMap Nominatim API...');
+      let atms = await this.fetchNominatimAtmsNear(lat, lng, radiusMeters);
+      if (atms.length === 0 && radiusMeters < MAX_NEAR_RADIUS_METERS) {
+        atms = await this.fetchNominatimAtmsNear(lat, lng, MAX_NEAR_RADIUS_METERS);
+      }
+      this.rememberAtms(key, now, atms);
+      return { source: 'osm_nominatim_near', city: NEAR_CITY, atms };
+    } catch (error) {
+      // Only the error message is logged – never the request URL, which carries the box around the client.
+      this.logger.warn(`Nominatim OSM near search failed: ${(error as Error).message}`);
+      return { source: 'fallback', city: NEAR_CITY, atms: FALLBACK_ATMS };
+    }
+  }
+
+  private async fetchNominatimAtmsNear(lat: number, lng: number, radiusMeters: number): Promise<AtmLocation[]> {
+    const dLat = radiusMeters / METERS_PER_DEGREE_LATITUDE;
+    const dLng = radiusMeters / (METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+    const viewbox = [lng - dLng, lat + dLat, lng + dLng, lat - dLat].map((value) => value.toFixed(5)).join(',');
+    const url =
+      'https://nominatim.openstreetmap.org/search?' +
+      new URLSearchParams({
+        q: 'atm',
+        format: 'jsonv2',
+        viewbox,
+        bounded: '1',
+        limit: String(MAX_NEAR_RESULTS),
+        addressdetails: '1',
+        extratags: '1',
+      }).toString();
+    const response = await fetch(url, {
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'S-Bank-BAiSM-Project/1.0 (https://github.com/Waveus)',
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const body: unknown = await response.json();
+    const places = Array.isArray(body) ? (body as NominatimPlace[]) : [];
+    return places
+      .filter((place) => place.category === 'amenity' && place.type === 'atm')
+      .map((place) => ({ place, lat: Number(place.lat), lng: Number(place.lon) }))
+      .filter(({ lat: atmLat, lng: atmLng }) => Number.isFinite(atmLat) && Number.isFinite(atmLng))
+      .map(({ place, lat: atmLat, lng: atmLng }) => {
+        const address = place.address ?? {};
+        const tags = place.extratags ?? {};
+        const operator = tags['operator'] ?? tags['brand'] ?? tags['network'] ?? 'Sieć partnerska';
+        const label = place.name !== undefined && place.name !== '' ? place.name : operator;
+        const road = address['road'] ?? address['pedestrian'] ?? address['square'] ?? '';
+        return {
+          id: `osm-${place.place_id}`,
+          name: /^bankomat/i.test(label) ? label : `Bankomat ${label}`,
+          operator,
+          city: address['city'] ?? address['town'] ?? address['village'] ?? '',
+          street: `${road} ${address['house_number'] ?? ''}`.trim(),
+          lat: atmLat,
+          lng: atmLng,
+          cashAvailable: true,
+        };
+      });
+  }
+
+  /** Bounded cache: coordinate keys must not let the map grow without limit. */
+  private rememberAtms(key: string, fetchedAt: number, data: AtmLocation[]): void {
+    if (this.atmCache.size >= MAX_ATM_CACHE_ENTRIES) {
+      const oldest = this.atmCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.atmCache.delete(oldest);
+      }
+    }
+    this.atmCache.set(key, { fetchedAt, data });
   }
 
   getTerms() {

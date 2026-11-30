@@ -1,4 +1,5 @@
 import { AccountsService } from './accounts.service.js';
+import { SigningUnavailableError } from '../auth/signature.service.js';
 import { Role } from '../auth/interfaces/authenticated-user.interface.js';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface.js';
 import { jest } from '@jest/globals';
@@ -58,26 +59,27 @@ describe('AccountsService transfers', () => {
       operationNumber: 'OP-TEST-1',
       executedAt: new Date('2026-11-24T10:00:00.000Z'),
       signature: 'test-signature',
+      signatureKeyId: 'test-key-id',
     };
 
     tx = {
-      $queryRaw: jest.fn().mockResolvedValue([]),
+      $queryRaw: jest.fn<(...args: any[]) => any>().mockResolvedValue([]),
 
       transaction: {
-        findUnique: jest.fn().mockResolvedValue(draft),
-        aggregate: jest.fn().mockResolvedValue({
+        findUnique: jest.fn<(...args: any[]) => any>().mockResolvedValue(draft),
+        aggregate: jest.fn<(...args: any[]) => any>().mockResolvedValue({
           _sum: { amount: 0 },
         }),
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        update: jest.fn().mockResolvedValue(completedTransfer),
-	findUniqueOrThrow: jest.fn().mockResolvedValue({
+        updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 1 }),
+        update: jest.fn<(...args: any[]) => any>().mockResolvedValue(completedTransfer),
+	findUniqueOrThrow: jest.fn<(...args: any[]) => any>().mockResolvedValue({
 	  ...draft,
 	  status: 'CANCELLED',
 	}),
       },
 
       systemConfig: {
-        upsert: jest.fn().mockResolvedValue({
+        upsert: jest.fn<(...args: any[]) => any>().mockResolvedValue({
           id: 'global',
           stepUpThreshold: 1000,
           minDailyLimit: 100,
@@ -87,7 +89,7 @@ describe('AccountsService transfers', () => {
       },
 
       account: {
-        findUnique: jest.fn(({ where }) => {
+        findUnique: jest.fn(({ where }: any) => {
           if (where.id === senderAccount.id) {
             return Promise.resolve(senderAccount);
           }
@@ -98,17 +100,17 @@ describe('AccountsService transfers', () => {
 
           return Promise.resolve(null);
         }),
-        update: jest.fn().mockResolvedValue({}),
+        update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}),
       },
     };
 
     prisma = {
       transaction: {
-        findUnique: jest.fn().mockResolvedValue(draft),
+        findUnique: jest.fn<(...args: any[]) => any>().mockResolvedValue(draft),
       },
 
       systemConfig: {
-        upsert: jest.fn().mockResolvedValue({
+        upsert: jest.fn<(...args: any[]) => any>().mockResolvedValue({
           id: 'global',
           stepUpThreshold: 1000,
           minDailyLimit: 100,
@@ -117,14 +119,14 @@ describe('AccountsService transfers', () => {
         }),
       },
 
-      $transaction: jest.fn(async (callback) => callback(tx)),
+      $transaction: jest.fn(async (callback: any) => callback(tx)),
       auditLog: {
-        create: jest.fn().mockResolvedValue({}),
+        create: jest.fn<(...args: any[]) => any>().mockResolvedValue({}),
       },
     };
 
     signatureService = {
-      signTransferConfirmation: jest.fn().mockReturnValue('test-signature'),
+      signTransferConfirmation: jest.fn<(...args: any[]) => any>().mockReturnValue({ signature: 'test-signature', keyId: 'test-key-id' }),
     };
 
     service = new AccountsService(
@@ -177,10 +179,50 @@ describe('AccountsService transfers', () => {
           data: expect.objectContaining({
             status: 'COMPLETED',
             signature: 'test-signature',
+            signatureKeyId: 'test-key-id',
           }),
         }),
       );
+      expect(result).toMatchObject({ signatureKeyId: 'test-key-id' });
     });
+    it('should sign exactly the confirmation fields of the executed transfer', async () => {
+      await service.confirmTransfer('transfer-1', user);
+
+      expect(signatureService.signTransferConfirmation).toHaveBeenCalledTimes(1);
+      expect(signatureService.signTransferConfirmation).toHaveBeenCalledWith({
+        operationNumber: expect.stringMatching(/^OP-\d+-\d{4}$/),
+        senderIban: senderAccount.iban,
+        receiverIban: receiverAccount.iban,
+        amount: 100,
+        currency: 'PLN',
+        executedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      });
+    });
+
+    it('should not move money when the HSM cannot sign (503 SIGNING_UNAVAILABLE)', async () => {
+      signatureService.signTransferConfirmation.mockImplementation(() => {
+        throw new SigningUnavailableError('OP-TEST', new Error('CKR_DEVICE_ERROR'));
+      });
+
+      await expect(service.confirmTransfer('transfer-1', user)).rejects.toMatchObject({
+        status: 503,
+        response: { code: 'SIGNING_UNAVAILABLE' },
+      });
+
+      // Signing happens before the balance updates; the thrown error rolls the claim back.
+      expect(tx.account.update).not.toHaveBeenCalled();
+      expect(tx.transaction.update).not.toHaveBeenCalled();
+    });
+
+    it('should not turn unexpected signing errors into 503', async () => {
+      signatureService.signTransferConfirmation.mockImplementation(() => {
+        throw new TypeError('bug');
+      });
+
+      await expect(service.confirmTransfer('transfer-1', user)).rejects.toThrow(TypeError);
+      expect(tx.account.update).not.toHaveBeenCalled();
+    });
+
     it('should reject a transfer that does not exist', async () => {
       tx.transaction.findUnique.mockResolvedValue(null);
 
@@ -240,8 +282,43 @@ describe('AccountsService transfers', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
+    describe('step-up freshness (A2)', () => {
+      const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+      beforeEach(() => {
+        tx.transaction.findUnique.mockResolvedValue({ ...draft, amount: 1500 });
+        tx.account.findUnique.mockImplementation(({ where }: any) =>
+          Promise.resolve(
+            where.id === senderAccount.id
+              ? { ...senderAccount, balance: 5000, dailyLimit: 10000 }
+              : receiverAccount,
+          ),
+        );
+      });
+
+      it('rejects acr=2 without auth_time (cannot prove a recent Passkey)', async () => {
+        await expect(
+          service.confirmTransfer('transfer-1', { ...user, acr: '2' }),
+        ).rejects.toMatchObject({ response: { code: 'STEP_UP_REQUIRED' } });
+
+        expect(tx.account.update).not.toHaveBeenCalled();
+      });
+
+      it('rejects acr=2 with auth_time older than 5 minutes', async () => {
+        await expect(
+          service.confirmTransfer('transfer-1', { ...user, acr: '2', authTime: nowSeconds() - 301 }),
+        ).rejects.toMatchObject({ response: { code: 'STEP_UP_REQUIRED' } });
+      });
+
+      it('accepts acr=2 with a fresh auth_time', async () => {
+        await expect(
+          service.confirmTransfer('transfer-1', { ...user, acr: '2', authTime: nowSeconds() - 60 }),
+        ).resolves.toMatchObject({ status: 'COMPLETED' });
+      });
+    });
+
     it('should reject a transfer when the sender has insufficient funds', async () => {
-      tx.account.findUnique.mockImplementation(({ where }) => {
+      tx.account.findUnique.mockImplementation(({ where }: any) => {
         if (where.id === senderAccount.id) {
           return Promise.resolve({
             ...senderAccount,

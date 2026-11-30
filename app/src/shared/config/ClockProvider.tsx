@@ -15,6 +15,11 @@ export function ClockProvider({ children, clock }: ClockProviderProps) {
   return <ClockContext.Provider value={clock}>{children}</ClockContext.Provider>;
 }
 
+/** The clock itself, for logic that compares timestamps (session time limits, P-19). */
+export function useClock(): Clock {
+  return useContext(ClockContext);
+}
+
 /** The current time, refreshed every `intervalMs`; used for live countdowns only. */
 export function useNow(intervalMs: number): Date {
   const clock = useContext(ClockContext);

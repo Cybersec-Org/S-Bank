@@ -72,12 +72,12 @@ describe('AccountsController authorization', () => {
     controller = new AccountsController(service as AccountsService);
 
     const reflector = {
-      getAllAndOverride: jest.fn<PoliciesGuardReflector['getAllAndOverride']>(),
+      getAllAndOverride: jest.fn<(key: unknown, targets: unknown[]) => unknown>(),
     };
 
-    reflector.getAllAndOverride.mockImplementation((_key, targets) => {
-      const metadata = Reflect.getMetadata(_key as string, targets[0]!);
-      return metadata ?? Reflect.getMetadata(_key as string, targets[1]!);
+    reflector.getAllAndOverride.mockImplementation((_key: unknown, targets: unknown[]) => {
+      const metadata = Reflect.getMetadata(_key as string, targets[0] as object);
+      return metadata ?? Reflect.getMetadata(_key as string, targets[1] as object);
     });
 
     policiesGuard = new PoliciesGuard(
@@ -118,6 +118,15 @@ describe('AccountsController authorization', () => {
     expect(() =>
       authorize('getAuditLogs', user(Role.CLIENT, 'client-1')),
     ).toThrow(ForbiddenException);
+  });
+
+  it('lets roles that may read accounts reach the transfer confirmation (ownership checked in the service)', () => {
+    expect(authorize('getTransferConfirmation', user(Role.CLIENT, 'client-1'))).toBe(true);
+    expect(authorize('getTransferConfirmation', user(Role.EMPLOYEE, 'employee-1'))).toBe(true);
+  });
+
+  it('denies the transfer confirmation without an authenticated user', () => {
+    expect(() => authorize('getTransferConfirmation', undefined)).toThrow();
   });
 
   it('allows an employee to update account status', () => {

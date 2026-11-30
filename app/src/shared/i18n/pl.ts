@@ -15,6 +15,9 @@ export const pl = {
     notNow: 'Nie teraz',
     mockBadge: 'DANE DEMONSTRACYJNE (MOCK)',
     mockBadgeHint: 'Aplikacja działa na danych demonstracyjnych, bez połączenia z serwerem banku.',
+    devApiBadge: 'SERWER DEWELOPERSKI',
+    devApiBadgeHint:
+      'Rachunki, historia, przelewy, kursy i panel pracownika pochodzą z serwera deweloperskiego, pozostałe funkcje z danych demonstracyjnych.',
     emptyTitle: 'Brak danych',
     emptyMessage: 'Nie ma tu jeszcze nic do pokazania.',
     errorTitle: 'Nie udało się wczytać danych',
@@ -36,12 +39,20 @@ export const pl = {
     tooManyRequests: 'Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.',
     server: 'Usługa banku jest chwilowo niedostępna. Spróbuj ponownie później.',
     stepUpRequired: 'Ta operacja wymaga dodatkowego potwierdzenia kluczem dostępu.',
-    passkeyRequired: 'Konto pracownika i administratora musi mieć przynajmniej jeden klucz dostępu.',
+    passkeyRequired:
+      'Konto pracownika i administratora musi mieć przynajmniej jeden klucz dostępu.',
     insufficientFunds: 'Na rachunku brakuje środków na tę operację.',
     dailyLimitExceeded: 'Ta operacja przekroczyłaby dzienny limit.',
     invalidIban: 'Numer rachunku jest niepoprawny.',
     requestExpired: 'To żądanie płatności wygasło.',
     accountBlocked: 'Rachunek jest zablokowany.',
+    recipientNotFound:
+      'Nie znaleziono rachunku odbiorcy w S-Banku. Przelewy do innych banków nie są jeszcze dostępne.',
+    sameAccountTransfer: 'Nie można wysłać przelewu na ten sam rachunek.',
+    currencyMismatch:
+      'Rachunek odbiorcy jest w innej walucie niż rachunek, z którego wysyłasz. Wybierz rachunek w tej samej walucie.',
+    invalidAmount: 'Kwota przelewu musi być większa od zera.',
+    network: 'Brak połączenia z serwerem banku. Sprawdź internet i spróbuj ponownie.',
     notImplementedYet: (backlogId: string): string =>
       `Ta funkcja nie jest jeszcze dostępna w trybie z prawdziwym serwerem (zadanie ${backlogId}).`,
     boundaryTitle: 'Wystąpił nieoczekiwany błąd',
@@ -50,6 +61,9 @@ export const pl = {
   },
   secureStorage: {
     authenticationPrompt: 'Potwierdź tożsamość, aby odblokować sesję S-Bank.',
+  },
+  lifecycle: {
+    coverLabel: 'S-Bank – widok zasłonięty',
   },
   roles: {
     customer: 'Klient',
@@ -85,15 +99,31 @@ export const pl = {
     loginPassword: 'Zaloguj się hasłem',
     loginInfo:
       'Logowanie otworzy stronę banku w przeglądarce systemowej. Aplikacja nigdy nie widzi Twojego hasła.',
-    loginLiveUnavailable: 'Logowanie przez przeglądarkę systemową zostało anulowane lub nie powiodło się.',
+    loginLiveUnavailable:
+      'Logowanie przez przeglądarkę systemową zostało anulowane lub nie powiodło się.',
     loginCancelled: 'Logowanie zostało anulowane.',
     loginAccessDenied:
       'Odmowa dostępu. Pracownik i administrator muszą zalogować się kluczem dostępu (Passkey).',
     loginFailed: 'Nie udało się zalogować przez serwer tożsamości. Spróbuj ponownie.',
+    sessionExpired: 'Sesja wygasła. Zaloguj się ponownie.',
+    signedOutBackground:
+      'Wylogowaliśmy Cię po 2 minutach w tle. Zaloguj się ponownie albo włącz odblokowanie biometrią w Profilu.',
+    signedOutIdle: 'Wylogowaliśmy Cię po 15 minutach bez aktywności. Zaloguj się ponownie.',
+    accessRejected:
+      'Bank nie wpuścił tego konta do bankowości (np. brak powiązanego klienta). Skontaktuj się z bankiem.',
+    staffWebOnly:
+      'Panel dostępny w przeglądarce na komputerze. Na telefonie możesz korzystać tylko z bankowości klienta.',
+    loginPasskeyRequired:
+      'Pracownik i administrator logują się kluczem dostępu. Wybierz „Zaloguj się kluczem dostępu”.',
     registerPasskey: 'Zarejestruj klucz dostępu (Passkey)',
     sessionDivider: 'masz już sesję na tym urządzeniu?',
     unlockBiometrics: 'Odblokuj biometrią',
     unlockBiometricsSoon: 'Odblokowanie biometrią będzie dostępne w jednym z kolejnych etapów.',
+    unlockCancelled: 'Odblokowanie anulowane. Spróbuj ponownie albo zaloguj się.',
+    unlockUnavailable:
+      'Zapisana sesja nie jest już dostępna (np. zmieniono biometrię w telefonie). Zaloguj się ponownie.',
+    unlockFailed: 'Nie udało się połączyć z bankiem. Spróbuj ponownie.',
+    unlockOtherwiseHint: 'Zalogowanie się w inny sposób usunie zapisaną sesję z tego telefonu.',
     devHeading: 'Tryb deweloperski',
     devToggle: 'Pokaż logowanie deweloperskie',
     devEmployee: 'Zaloguj jako pracownik',
@@ -104,8 +134,10 @@ export const pl = {
   },
   rates: {
     title: 'Kursy walut',
-    subtitle: (tableNumber: string, date: string): string =>
-      `Kursy średnie NBP · tabela ${tableNumber} z ${date}`,
+    subtitle: (tableNumber: string | null, date: string): string =>
+      tableNumber === null
+        ? `Kursy średnie NBP z ${date}`
+        : `Kursy średnie NBP · tabela ${tableNumber} z ${date}`,
     converterHeading: 'Przelicznik',
     amountLabel: 'Kwota w złotych',
     amountHint: 'Na przykład 250,00',
@@ -129,22 +161,35 @@ export const pl = {
   },
   atms: {
     title: 'Bankomaty',
-    intro: 'Lista bankomatów S-Bank w Twojej okolicy.',
+    intro: 'Bankomaty S-Bank i partnerów. Wybierz miasto albo pokaż najbliższe.',
     distance: (distance: string): string => `Odległość: ${distance}`,
     nearestButton: 'Pokaż najbliższe',
     rationaleTitle: 'Dlaczego pytamy o lokalizację',
     rationaleBody:
-      'Aby pokazać bankomaty najbliżej Ciebie, aplikacja potrzebuje jednorazowo poznać Twoją lokalizację. Zapytamy o zgodę dopiero teraz, nie zapisujemy jej ani nie wysyłamy na serwer. Aplikacja działa dalej także po odmowie.',
+      'Aby pokazać bankomaty najbliżej Ciebie, aplikacja potrzebuje jednorazowo poznać Twoją przybliżoną lokalizację. Zapytamy o zgodę dopiero teraz. Przybliżona lokalizacja trafi do serwera banku tylko na czas wyszukania bankomatów w okolicy – nie zapisujemy jej ani nie łączymy z Twoim kontem. Aplikacja działa dalej także po odmowie.',
     rationaleConfirm: 'Rozumiem, kontynuuj',
     rationaleDismiss: 'Nie teraz',
+    locating: 'Ustalamy przybliżoną lokalizację…',
+    locationDenied:
+      'Bez zgody na lokalizację nie pokażemy odległości. Wybierz miasto z listy poniżej. Zgodę możesz zmienić w ustawieniach telefonu.',
     locationUnavailable:
-      'Pobieranie lokalizacji zostanie dodane w zadaniu B-30. Pokazujemy listę statyczną.',
+      'Nie udało się ustalić lokalizacji (wyłączona lokalizacja w telefonie albo brak sygnału). Wybierz miasto z listy albo spróbuj ponownie.',
+    retryLocation: 'Spróbuj ponownie',
+    nearestNote: 'Bankomaty w promieniu ok. 5 km od Ciebie, posortowane według odległości.',
+    distanceNote: 'Odległości liczone od Twojej przybliżonej lokalizacji.',
+    nearMe: 'W pobliżu mnie',
+    cityLabel: 'Miasto',
+    citySheetTitle: 'Wybierz miasto',
+    allCities: 'Wszystkie bankomaty S-Bank',
+    noCash: 'chwilowo bez gotówki',
     emptyTitle: 'Brak bankomatów',
-    emptyMessage: 'Nie znaleziono bankomatów do wyświetlenia.',
+    emptyMessage: 'Nie znaleziono bankomatów do wyświetlenia. Wybierz inne miasto.',
   },
   terms: {
     title: 'Regulamin',
-    placeholder: 'Regulamin (WebView — B-30)',
+    documentLabel: 'Treść regulaminu S-Bank',
+    versionInfo: (version: string, updatedAt: string): string =>
+      `Wersja ${version} z dnia ${updatedAt}`,
   },
   dashboard: {
     title: 'Pulpit',
@@ -168,6 +213,7 @@ export const pl = {
     recentEmptyMessage: 'Gdy pojawią się pierwsze operacje, zobaczysz je tutaj.',
     emptyAccountsTitle: 'Brak rachunków',
     emptyAccountsMessage: 'Rachunek demonstracyjny zostanie założony po pierwszym logowaniu.',
+    defaultAccountName: 'Osobisty',
   },
   history: {
     title: 'Historia operacji',
@@ -183,6 +229,7 @@ export const pl = {
     typeIncoming: 'Przychodzące',
     typeOutgoing: 'Wychodzące',
     typePayments: 'Płatności',
+    incomingCounterparty: 'Przelew przychodzący',
     emptyTitle: 'Brak operacji',
     emptyMessage: 'Dla wybranych filtrów nie znaleziono żadnych operacji.',
   },
@@ -222,12 +269,12 @@ export const pl = {
       `Wykorzystanie limitu dziennego: ${percent} procent`,
     submit: 'Dalej',
     submitting: 'Zapisywanie projektu…',
-    errorRecipientRequired: 'Podaj nazwę odbiorcy.',
+    errorRecipientRequired: 'Podaj nazwę odbiorcy (od 2 do 100 znaków).',
     errorIbanInvalid: 'Numer rachunku jest niepoprawny. Sprawdź cyfry kontrolne.',
     errorAmountInvalid: 'Wpisz kwotę większą od zera, na przykład 150,00.',
     errorAmountExceedsBalance: 'Kwota przekracza dostępne saldo.',
     errorAmountExceedsLimit: 'Kwota przekracza dzisiejszy limit.',
-    errorTitleRequired: 'Podaj tytuł przelewu.',
+    errorTitleRequired: 'Podaj tytuł przelewu (od 2 do 140 znaków).',
     errorAccountBlocked: 'Ten rachunek jest zablokowany.',
     stepUpNoticeTitle: 'Kwota od 1 000 zł.',
     stepUpNoticeBody: 'W następnym kroku potwierdzisz przelew kluczem dostępu.',
@@ -250,7 +297,8 @@ export const pl = {
     stepUpUnavailable:
       'Potwierdzenie kluczem dostępu zostało anulowane lub nie powiodło się. Spróbuj ponownie.',
     stepUpCancelled: 'Potwierdzenie kluczem dostępu zostało anulowane.',
-    stepUpFailed: 'Nie udało się potwierdzić operacji kluczem dostępu. Upewnij się, że masz zarejestrowany Passkey.',
+    stepUpFailed:
+      'Nie udało się potwierdzić operacji kluczem dostępu. Upewnij się, że masz zarejestrowany Passkey.',
     signedNote: 'Po wykonaniu dostaniesz potwierdzenie podpisane przez bank.',
     confirmWithPasskey: 'Potwierdź kluczem dostępu',
     confirm: 'Potwierdź przelew',
@@ -284,13 +332,20 @@ export const pl = {
   },
   scan: {
     title: 'Skanuj kod QR',
-    scannerPlaceholder: 'Skaner QR (kamera — B-23)',
     cameraRationale:
-      'Zgodę na użycie kamery zapytamy dopiero po wybraniu skanowania. Kod zawiera tylko identyfikator żądania, a szczegóły płatności pobieramy z banku.',
-    manualHeading: 'Wpisz identyfikator ręcznie (do testów)',
-    manualLabel: 'Identyfikator żądania płatności',
-    manualHint: 'Identyfikator ma postać UUID',
-    manualInvalid: 'To nie jest poprawny identyfikator żądania.',
+      'Do skanowania potrzebny jest aparat. Zgodę zapytamy dopiero po naciśnięciu przycisku. Kod zawiera tylko identyfikator żądania, a szczegóły płatności pobieramy z banku.',
+    enableCamera: 'Włącz aparat i skanuj',
+    cameraDenied:
+      'Bez dostępu do aparatu nie zeskanujesz kodu. Możesz wpisać identyfikator ręcznie poniżej albo zezwolić na aparat w ustawieniach telefonu.',
+    openSettings: 'Otwórz ustawienia aplikacji',
+    viewfinderLabel: 'Podgląd aparatu do skanowania kodu QR',
+    viewfinderHint: 'Skieruj aparat na kod QR płatności S-Bank.',
+    qrRejected:
+      'Ten kod QR nie jest płatnością S-Bank. Nic nie zostało otwarte – zeskanuj kod z aplikacji lub sklepu partnera.',
+    manualHeading: 'Albo wpisz ręcznie',
+    manualLabel: 'Identyfikator albo link żądania płatności',
+    manualHint: 'Identyfikator (UUID) albo link sbank://pay/…',
+    manualInvalid: 'To nie jest poprawny identyfikator ani link płatności S-Bank.',
     manualSubmit: 'Pokaż żądanie płatności',
   },
   payment: {
@@ -328,11 +383,21 @@ export const pl = {
     notFoundTitle: 'Nie znaleziono żądania',
     notFoundMessage: 'Żądanie płatności nie istnieje, wygasło lub należy do kogoś innego.',
   },
+  biometricsOffer: {
+    title: 'Odblokowanie biometrią',
+    message:
+      'Czy chcesz następnym razem otwierać aplikację odciskiem palca lub twarzą, bez logowania? Sesja zostanie zapisana tylko na tym telefonie.',
+    enable: 'Włącz',
+    later: 'Nie teraz',
+  },
   settings: {
     title: 'Profil',
     securityHeading: 'Bezpieczeństwo',
     biometrics: 'Odblokowanie biometrią',
     biometricsHint: 'Wymaga biometrii przy otwarciu aplikacji (zadanie B-21).',
+    biometricsHintLive:
+      'Po zamknięciu aplikacji odblokujesz ją odciskiem palca lub twarzą, bez ponownego logowania.',
+    biometricsEnableFailed: 'Nie udało się włączyć odblokowania biometrią.',
     passkeysHeading: 'Klucze dostępu',
     passkeysIntro: 'Klucze dostępu zastępują hasło i potwierdzają większe przelewy.',
     passkeyAdd: 'Dodaj klucz dostępu (MOCK)',
@@ -369,7 +434,7 @@ export const pl = {
     detailsTitle: 'Dane klienta',
     readOnlyBannerTitle: 'Podgląd tylko do odczytu.',
     readOnlyBanner: 'Otwarcie danych tego klienta zostało zapisane w dzienniku audytowym.',
-    customerMeta: (email: string, number: number): string => `${email} · klient nr ${number}`,
+    customerMeta: (email: string, number: string): string => `${email} · klient nr ${number}`,
     accountsHeading: 'Rachunki',
     historyHeading: 'Historia operacji',
     historyEmpty: 'Brak operacji do wyświetlenia.',

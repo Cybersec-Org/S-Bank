@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-if [ ! -f .env ] || grep -q "file:./dev.db" .env; then
-  cat << 'EOF' > .env
-DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public"
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=db
-PORT=3000
-NODE_ENV=development
-EOF
+if [ ! -f "$REPO_ROOT/.env" ]; then
+  echo "Missing repository .env; configure it before starting Docker Compose." >&2
+  exit 1
 fi
 
-docker compose up -d --wait
+if [ ! -f "$SCRIPT_DIR/.env" ]; then
+  echo "Missing api/.env; configure DATABASE_URL before running Prisma." >&2
+  exit 1
+fi
 
+docker compose --env-file "$REPO_ROOT/.env" -f "$REPO_ROOT/docker-compose.yml" up -d --wait postgres keycloak
+
+cd "$SCRIPT_DIR"
 pnpm install
-
 pnpm prisma generate
-pnpm prisma db push --force-reset
+pnpm prisma migrate deploy
 pnpm dlx tsx prisma/seed.ts
-
 pnpm run dev
