@@ -22,6 +22,8 @@ import {
 import { SignatureService } from '../auth/signature.service.js';
 import type { Prisma } from '@prisma/client';
 
+const STEP_UP_MAX_AGE_SECONDS = 300;
+
 @Injectable()
 export class AccountsService {
   private readonly logger = new Logger(AccountsService.name);
@@ -265,6 +267,7 @@ private async createTransferDraftInTransaction(
     });
   }
 
+    const config = await this.getSystemConfig();
   if (senderAccount.status !== 'ACTIVE') {
     throw new ForbiddenException({
       code: 'ACCOUNT_BLOCKED',
@@ -339,6 +342,48 @@ private async createTransferDraftInTransaction(
     });
   }
 
+    return {
+      id: draft.id,
+      status: draft.status,
+      senderAccountId: draft.senderAccountId,
+      senderIban: senderAccount.iban,
+      receiverIban: draft.receiverIban,
+      receiverName: draft.receiverName,
+      amount: Number(draft.amount),
+      currency: draft.currency,
+      title: draft.title,
+      requiresStepUp: Number(draft.amount) >= config.stepUpThreshold,
+      createdAt: draft.createdAt,
+    };
+  }
+
+  async getTransferDraft(transferId: string, user: AuthenticatedUser) {
+    const draft = await this.prisma.transaction.findUnique({
+      where: { id: transferId },
+      include: { senderAccount: true },
+    });
+
+    if (!draft || draft.status !== 'DRAFT' || draft.senderAccount.ownerId !== user.id) {
+      throw new NotFoundException({
+        code: 'TRANSFER_NOT_FOUND',
+        message: 'Transfer draft not found or already processed',
+      });
+    }
+
+    const config = await this.getSystemConfig();
+    return {
+      id: draft.id,
+      status: draft.status,
+      senderAccountId: draft.senderAccountId,
+      senderIban: draft.senderAccount.iban,
+      receiverIban: draft.receiverIban,
+      receiverName: draft.receiverName,
+      amount: Number(draft.amount),
+      currency: draft.currency,
+      title: draft.title,
+      requiresStepUp: Number(draft.amount) >= config.stepUpThreshold,
+      createdAt: draft.createdAt,
+    };
   if (Number(senderAccount.balance) < dto.amount) {
     throw new UnprocessableEntityException({
       code: 'INSUFFICIENT_FUNDS',
@@ -433,22 +478,14 @@ private async confirmTransferInTransaction(
     });
   }
 
-  const cfg = await tx.systemConfig.upsert({
-    where: { id: 'global' },
-    update: {},
-    create: {
-      id: 'global',
-      stepUpThreshold: 1000.0,
-      minDailyLimit: 100.0,
-      maxDailyLimit: 50000.0,
-    },
-  });
-
-  const stepUpThreshold = Number(cfg.stepUpThreshold);
+  const config = await this.getSystemConfig();
+  const isStepUpFresh =
+    user.authTime === undefined ||
+    Math.floor(Date.now() / 1000) - user.authTime <= STEP_UP_MAX_AGE_SECONDS;
 
   if (
-    Number(draft.amount) >= stepUpThreshold &&
-    user.acr !== '2'
+    Number(initialDraft.amount) >= config.stepUpThreshold &&
+    (user.acr !== '2' || !isStepUpFresh)
   ) {
     await this.logSecurityIncident(
       user,
