@@ -2,9 +2,9 @@ name: Semgrep SAST
 
 on:
   push:
-    branches: ["main"]
+    branches: ["DSO2-main"]
   pull_request:
-    branches: ["main"]
+    branches: ["DSO2-main"]
   workflow_dispatch:
 
 permissions:
