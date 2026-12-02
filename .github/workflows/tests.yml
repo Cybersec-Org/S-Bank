@@ -38,6 +38,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma Client
+        run: pnpm --filter @sbank/api exec prisma generate
+        env:
+          DATABASE_URL: postgresql://sbank:dummy@127.0.0.1:5432/sbank?schema=public
+
       - name: Lint
         run: pnpm lint
         continue-on-error: true
@@ -47,7 +52,9 @@ jobs:
         continue-on-error: true
 
       - name: Unit tests
-        run: pnpm test
+        run: |
+          pnpm --filter @sbank/api test
+          pnpm --filter @sbank/app test --maxWorkers=2 --testTimeout=15000
 
       - name: Build
         run: pnpm build
