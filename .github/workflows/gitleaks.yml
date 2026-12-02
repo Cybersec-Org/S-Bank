@@ -2,9 +2,9 @@ name: Gitleaks Secret Scan
 
 on:
   push:
-    branches: ["DSO2-main"]
+    branches: ["DSO-main"]
   pull_request:
-    branches: ["DSO2-main"]
+    branches: ["DSO-main"]
   workflow_dispatch:
 
 permissions:
