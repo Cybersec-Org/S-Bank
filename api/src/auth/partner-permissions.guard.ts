@@ -24,7 +24,7 @@ export class PartnerPermissionsGuard implements CanActivate {
       ) ?? [];
 
     if (requiredPermissions.length === 0) {
-      return true;
+      return false;
     }
 
     const request = context.switchToHttp().getRequest();
@@ -44,6 +44,6 @@ export class PartnerPermissionsGuard implements CanActivate {
       );
     }
 
-    return true;
+    return false;
   }
 }
