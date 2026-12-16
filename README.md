@@ -21,7 +21,7 @@ W całym projekcie będzie wykorzystywany język **TypeScript**.
 | **Baza danych** | PostgreSQL + Prisma ORM |
 | **Logowanie i tożsamość** | Keycloak |
 | **Infrastruktura** | Docker Compose, Caddy |
-| **CI/CD i bezpieczeństwo kodu** | GitHub Actions, CodeQL, Dependabot |
+| **CI/CD i bezpieczeństwo kodu** | GitHub Actions, CodeQL, Semgrep, Trivy, Gitleaks, Dependabot |
 | **Zewnętrzne API** | NBP Web API – pobieranie aktualnych kursów walut |
 
 ## Krótki opis
@@ -34,9 +34,9 @@ Główną funkcjonalnością w aplikacji jest bezpieczny przelew z własnego rac
 
 ## Wymagania środowiskowe
 
-* **Docker** (w wersji `>= 24.0`) oraz **Docker Compose** (w wersji `>= 2.20`)
-* **Node.js** (w wersji `>= 20.x` LTS)
-* **pnpm** (w wersji `>= 9.x`, np. przez `corepack enable`)
+- **Docker** (w wersji `>= 24.0`) oraz **Docker Compose** (w wersji `>= 2.20`)
+- **Node.js** (w wersji `>= 20.x` LTS)
+- **pnpm** (w wersji `>= 9.x`, np. przez `corepack enable`)
 
 ---
 
@@ -44,7 +44,7 @@ Główną funkcjonalnością w aplikacji jest bezpieczny przelew z własnego rac
 
 1. Sklonuj repozytorium projektu na dysk lokalny:
    ```bash
-   git clone DSO-main https://github.com/Cybersec-Org/S-Bank
+   git clone -b DSO-main [https://github.com/Cybersec-Org/S-Bank](https://github.com/Cybersec-Org/S-Bank)
    cd S-Bank
    ```
 
@@ -66,10 +66,10 @@ Skrypt automatycznie skonfiguruje środowisko (`.env`), uruchomi bazę danych Po
 
 ## Adres aplikacji
 
-* **Backend API:** `http://localhost:3000`
-* **Endpoint statusu aplikacji (Healthcheck):** `http://localhost:3000/health`
-* **Dokumentacja OpenAPI (Swagger UI):** `http://localhost:3000/api`
-* **Aplikacja webowa / Expo:** `http://localhost:8081`
+- **Backend API:** `http://localhost:3000`
+- **Endpoint statusu aplikacji (Healthcheck):** `http://localhost:3000/health`
+- **Dokumentacja OpenAPI (Swagger UI):** `http://localhost:3000/api`
+- **Aplikacja webowa / Expo:** `http://localhost:8081`
 
 ---
 
@@ -243,7 +243,7 @@ W projekcie wdrożono ciągłą integrację oraz automatyczne kontrole bezpiecze
 
 ### Jak działa ciągła integracja w projekcie
 
-Pipeline'y uruchamiane są automatycznie po każdym zdarzeniu **`push`** oraz **`pull_request`** skierowanym do gałęzi **`DSO2-main`**, a także mogą być wywoływane ręcznie (`workflow_dispatch`; analiza CodeQL uruchamia się dodatkowo cyklicznie według harmonogramu). Mechanizm `concurrency` automatycznie anuluje starsze, niezakończone przebiegi dla tej samej gałęzi przy kolejnych pushach.
+Pipeline'y uruchamiane są automatycznie po każdym zdarzeniu **`push`** oraz **`pull_request`** skierowanym do gałęzi **`DSO-main`**, a także mogą być wywoływane ręcznie (`workflow_dispatch`; analiza CodeQL uruchamia się dodatkowo cyklicznie według harmonogramu). Mechanizm `concurrency` automatycznie anuluje starsze, niezakończone przebiegi dla tej samej gałęzi przy kolejnych pushach.
 
 Główny workflow jakości kodu (**`.github/workflows/tests.yml`**) wykonuje na runnerze `ubuntu-latest` (Node.js 24, pnpm 12.9.1) następujące etapy:
 1. Pobranie kodu repozytorium oraz instalacja zależności (`pnpm install --frozen-lockfile`).
@@ -252,4 +252,23 @@ Główny workflow jakości kodu (**`.github/workflows/tests.yml`**) wykonuje na 
 4. Sekwencyjne uruchomienie testów automatycznych dla backendu i aplikacji (`pnpm --filter @sbank/api test` oraz `pnpm --filter @sbank/app test --maxWorkers=2 --testTimeout=15000`) – niepowodzenie dowolnego testu przerywa pipeline i oznacza zmianę jako błędną.
 5. Zbudowanie pakietów projektu (`pnpm build`) w celu potwierdzenia poprawności kompilacji.
 
-Równolegle uruchamiane są workflowy bezpieczeństwa (CodeQL, Semgrep, Gitleaks, Trivy), które raportują wykryte problemy i zapisują wyniki w formacie SARIF jako artefakty uruchomienia (przechowywane przez 30 dni).
+---
+
+## Kontrola bezpieczeństwa
+
+### Wykorzystane narzędzia i zakres analizy
+
+| Narzędzie (plik CI) | Co jest analizowane | Kiedy uruchamiane w CI |
+| :--- | :--- | :--- |
+| **CodeQL** (`codeql.yml`) | Statyczna analiza kodu (SAST) dla `javascript-typescript` oraz plików workflow (`actions`). | `push` i `pull_request` na `DSO-main` oraz cyklicznie w środy o 10:00 UTC (`00 10 * * 3`). |
+| **Semgrep** (`semgrep.yml`) | Statyczna analiza bezpieczeństwa (`p/default`) plików śledzonych przez Git (TS, JS, YAML, JSON, Dockerfile, Bash). Zapisuje artefakt `semgrep.sarif`. | `push` i `pull_request` na `DSO-main` oraz ręcznie (`workflow_dispatch`). |
+| **Trivy** (`trivy.yml`) | Skan systemu plików (`fs`) po instalacji zależności (`pnpm`): podatności (`vuln`), konfiguracje (`misconfig`) i sekrety (`secret`) o poziomie `HIGH`/`CRITICAL` (z `ignore-unfixed: true`). Zapisuje artefakt `trivy-results.sarif`. | `push` i `pull_request` na `DSO-main` oraz ręcznie (`workflow_dispatch`). |
+| **Gitleaks** (`gitleaks.yml`) | Wykrywanie wycieków sekretów (kluczy, haseł, tokenów) w pełnej historii commitów Git (`fetch-depth: 0`, maskowanie `--redact`). | `push` i `pull_request` na `DSO-main` oraz ręcznie (`workflow_dispatch`). |
+
+### Jak uruchomić analizy
+
+Analizy uruchamiane są w **GitHub Actions**:
+- **Automatycznie** – przy każdym `push` lub `pull_request` do gałęzi `DSO-main` (oraz według harmonogramu CRON dla CodeQL).
+- **Ręcznie** – w repozytorium GitHub w zakładce **Actions** należy wybrać workflow (`Semgrep SAST`, `Trivy Security Scan` lub `Gitleaks Secret Scan`) i kliknąć **Run workflow** na gałęzi `DSO-main`.
+
+Wyniki dostępne są w logach poszczególnych jobów, w sekcji **Artifacts** podsumowania uruchomienia (`semgrep-report`, `trivy-report` – przechowywane 30 dni) oraz w zakładce **Security → Code scanning** (CodeQL).
