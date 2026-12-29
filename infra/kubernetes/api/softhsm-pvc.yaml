@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: softhsm-tokens
+  namespace: sbank
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: s-bank
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi

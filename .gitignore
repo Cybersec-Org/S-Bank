@@ -13,6 +13,7 @@ id_rsa*
 id_ed25519*
 secrets/
 certs/
+/sbank-pg-migration/
 
 # --- Dependencies ---------------------------------------------------------
 node_modules/
