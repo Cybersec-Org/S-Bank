@@ -23,6 +23,7 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - start-dev
+            - --import-realm
           ports:
             - name: http
               containerPort: 8080
@@ -59,6 +60,10 @@ spec:
               value: http://localhost:8080
             - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
               value: "true"
+          volumeMounts:
+            - name: keycloak-realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
           startupProbe:
             httpGet:
               path: /health/started
@@ -86,3 +91,7 @@ spec:
               memory: 512Mi
             limits:
               memory: 1Gi
+      volumes:
+        - name: keycloak-realm
+          configMap:
+            name: keycloak-realm
